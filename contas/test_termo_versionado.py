@@ -14,7 +14,8 @@ from django.utils import timezone
 
 from auditoria.models import LogSistema
 from contas.models import AceiteTermo, TermoUso
-from contas.termos import registrar_aceite, sanitizar_termo
+from contas.services import registrar_aceite
+from contas.termos import sanitizar_termo
 
 Usuario = get_user_model()
 

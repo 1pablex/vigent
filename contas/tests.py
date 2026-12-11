@@ -17,7 +17,7 @@ Usuario = get_user_model()
 
 class AutenticacaoTestCase(TestCase):
     def setUp(self):
-        self.enviar_codigo = patch("contas.views.enviar_codigo_verificacao").start()
+        self.enviar_codigo = patch("contas.services.enviar_codigo_verificacao").start()
         self.addCleanup(patch.stopall)
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.colaborador = Usuario.objects.create_user(

@@ -1,20 +1,152 @@
-"""Regras de negócio de contas: códigos de verificação, desligamento e pseudonimização.
+"""Regras de negócio de contas: cadastro e edição de colaboradores, trava de login,
+códigos de verificação, termo de uso, desligamento e pseudonimização.
 
-Dependências: auditoria.services (registro dos eventos). Nenhum outro service importa
-este arquivo; quem o usa são as views e os management commands.
+Dependências: auditoria.services (registro dos eventos) e core.correio (envio das
+credenciais e dos códigos, que faz parte das regras RN-19 e RN-25). core.correio só
+depende de auditoria.services, então não há ciclo. Nenhum outro service importa este
+arquivo; quem o usa são as views e os management commands.
 """
+import math
 import secrets
+import string
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from auditoria.models import LogSistema
+from auditoria.models import LogSistema, RegistroAcesso
 from auditoria.services import registrar
-from contas.models import CodigoVerificacao, Reidentificacao, Usuario
+from contas.models import (
+    AceiteTermo,
+    CodigoVerificacao,
+    Departamento,
+    Reidentificacao,
+    TermoUso,
+    Usuario,
+)
+from core.correio import enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
 
 
+#RN-22 trava contra força bruta
+def bloqueado_por_forca_bruta(email, ip):
+    """
+    RN-22 - trava temporária contra força bruta.
+
+    Conta tentativas malsucedidas de login para o e-mail informado e para o IP de origem. Basta um dos
+    dois exceder o limite para bloquear temporariamente o acesso. O bloqueio é registrado no log de auditoria.
+    """
+    desde = timezone.now() - timezone.timedelta(
+        minutes=settings.VIGENT["JANELA_BLOQUEIO_LOGIN_MIN"])
+    limite = settings.VIGENT["MAX_TENTATIVAS_LOGIN"]
+    negados = RegistroAcesso.objects.filter(
+        data_hora__gte=desde, resultado__in=["Negado", "Conta desativada"])
+
+    por_email = negados.filter(identificacao=email).count() if email else 0
+    por_ip = negados.filter(ip=ip).count() if ip else 0
+    return por_email >= limite or por_ip >= limite
+
+
+#RF-17/RF-18/RN-15/RN-19/RN-20 cadastro de colaboradores
+def gerar_senha_provisoria(tamanho=10):
+    alfabeto = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alfabeto) for _ in range(tamanho))
+
+
+def validar_colaborador(post, editando=None):
+    """RN-17, RN-42 - regras comuns ao cadastro e à edição.
+
+    Devolve (erro, dados). Na edição, o e-mail do próprio colaborador não conta como
+    duplicado. Sem erro, dados traz os campos prontos para gravar no Usuario.
+    """
+    nome = (post.get("nome") or "").strip()
+    email = (post.get("email") or "").strip().lower()
+    cargo = (post.get("cargo") or "").strip()
+    dep_id = post.get("departamento") or ""
+    grupo = post.get("grupo") or Usuario.Grupo.COLABORADOR
+
+    outras_contas = Usuario.objects.exclude(pk=editando.pk) if editando else Usuario.objects.all()
+    if len(nome) < 3:
+        return "Informe o nome completo.", None
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return "Endereço de correio eletrônico inválido.", None
+    if outras_contas.filter(email=email).exists():
+        return "Já existe conta com este endereço.", None
+    if not cargo:
+        return "Informe o cargo.", None
+    if dep_id and not (dep_id.isdigit() and Departamento.objects.filter(pk=dep_id).exists()):
+        return "Selecione um departamento válido.", None
+    if grupo not in Usuario.Grupo.values:
+        return "Selecione um grupo válido.", None
+    return None, {"nome": nome, "email": email, "cargo": cargo,
+                  "departamento_id": int(dep_id) if dep_id else None, "grupo": grupo}
+
+
+def criar_colaborador(dados, registrado_por):
+    """Cria a conta com senha provisória e envia as credenciais só ao titular (RN-19).
+
+    `dados` vem de validar_colaborador.
+    """
+    senha = gerar_senha_provisoria()
+    novo = Usuario.objects.create_user(password=senha, senha_provisoria=True, **dados)
+    enviar_primeiro_acesso(novo, senha)     # RN-19
+    registrar(LogSistema.Nivel.INFO, "Colaborador cadastrado",
+              f"Matrícula {novo.matricula} - {dados['nome']} · {dados['email']} · "
+              f"grupo {dados['grupo']} · credenciais enviadas ao titular", registrado_por)
+    return novo
+
+
+#RF-04/RN-02/RN-42 edição de colaboradores
+# campo do Usuario -> rótulo usado na trilha de auditoria
+CAMPOS_EDITAVEIS = {"nome": "Nome", "email": "E-mail", "cargo": "Cargo",
+                    "departamento_id": "Departamento", "grupo": "Perfil"}
+
+
+def valor_legivel(usuario, campo):
+    if campo == "departamento_id":
+        return usuario.departamento.nome if usuario.departamento else "Nenhum"
+    if campo == "grupo":
+        return usuario.get_grupo_display()
+    return getattr(usuario, campo) or "-"
+
+
+def pode_ser_editado(colaborador):
+    """RN-34 - conta desligada não é editada: os dados pseudonimizados não podem voltar
+    a identificar o titular."""
+    return colaborador.is_active and not colaborador.pseudonimizado
+
+
+def alterar_colaborador(colaborador, dados, alterado_por):
+    """Grava os campos que mudaram e registra o antes/depois na auditoria.
+
+    `dados` vem de validar_colaborador. Devolve (erro, alterados): erro quando a regra
+    recusa a mudança; alterados vazio quando não havia nada a gravar.
+    """
+    if colaborador.pk == alterado_por.pk and dados["grupo"] != colaborador.grupo:
+        return "Você não pode alterar o seu próprio perfil de acesso.", []
+
+    alterados = [campo for campo in CAMPOS_EDITAVEIS
+                 if dados[campo] != getattr(colaborador, campo)]
+    if not alterados:
+        return None, []
+
+    antes = {campo: valor_legivel(colaborador, campo) for campo in alterados}
+    for campo in alterados:
+        setattr(colaborador, campo, dados[campo])
+    colaborador.save(update_fields=[c.removesuffix("_id") for c in alterados])
+    colaborador.refresh_from_db(fields=["departamento"])
+
+    mudancas = " · ".join(
+        f"{CAMPOS_EDITAVEIS[c]}: {antes[c]} → {valor_legivel(colaborador, c)}"
+        for c in alterados)
+    # mudar o perfil altera permissões: fica em destaque na auditoria
+    nivel = LogSistema.Nivel.WARN if "grupo" in alterados else LogSistema.Nivel.INFO
+    registrar(nivel, "Colaborador alterado",
+              f"Matrícula {colaborador.matricula} · {mudancas}", alterado_por)
+    return None, alterados
+
+
+#RN-25 códigos de verificação (2FA e redefinição de senha)
 def gerar_codigo_verificacao(usuario):
     """RN-25 - código de 6 dígitos, válido por 5 minutos, uso único.
 
@@ -28,6 +160,140 @@ def gerar_codigo_verificacao(usuario):
         data_expiracao=timezone.now() + timedelta(minutes=minutos),
     )
     return registro, codigo
+
+
+def espera_para_reenviar(usuario):
+    """
+    Minutos que faltam para o usuário poder pedir outro código (0 = pode pedir).
+    Vale para o 2FA e para a redefinição de senha, que usam a mesma tabela de códigos.
+
+    Sem esse intervalo, cada pedido disparava um e-mail novo
+    (inundação da caixa do colaborador e gasto da cota do Brevo) e liberava mais
+    tentativas de adivinhar o código.
+    """
+    ultimo = (CodigoVerificacao.objects.filter(usuario=usuario)
+              .order_by("-data_geracao").values_list("data_geracao", flat=True).first())
+    if ultimo is None:
+        return 0
+    intervalo = timedelta(minutes=settings.VIGENT["INTERVALO_REENVIO_CODIGO_MIN"])
+    restante = ultimo + intervalo - timezone.now()
+    return math.ceil(restante.total_seconds() / 60) if restante.total_seconds() > 0 else 0
+
+
+def gerar_codigo_respeitando_intervalo(usuario):
+    """Gera um código novo só se o intervalo mínimo já passou. Devolve (espera, codigo):
+    espera em minutos (0 = gerou) e o código em texto, ou None quando não gerou."""
+    codigo = None
+    with transaction.atomic():
+        # trava a linha do usuário: dois pedidos simultâneos não geram dois códigos
+        Usuario.objects.select_for_update().get(pk=usuario.pk)
+        espera = espera_para_reenviar(usuario)
+        if not espera:
+            _, codigo = gerar_codigo_verificacao(usuario)
+    return espera, codigo
+
+
+def enviar_codigo_login(usuario, ip):
+    """RN-25 - senha correta: gera o código do segundo fator e envia ao titular."""
+    _, codigo = gerar_codigo_verificacao(usuario)
+    enviar_codigo_verificacao(usuario, codigo)
+    registrar(LogSistema.Nivel.INFO, "Código de verificação enviado",
+              f"Senha correta para {usuario.email}; aguardando segundo fator", ip=ip)
+
+
+def reenviar_codigo_login(usuario):
+    """Reenvia o código do segundo fator se o intervalo mínimo já passou.
+    Devolve os minutos de espera (0 = enviou)."""
+    espera, codigo = gerar_codigo_respeitando_intervalo(usuario)
+    if not espera:
+        enviar_codigo_verificacao(usuario, codigo)
+    return espera
+
+
+def solicitar_redefinicao(usuario, ip):
+    """RF-23 - envia o código de redefinição de senha, respeitando o intervalo mínimo.
+
+    Não devolve nada: a tela responde igual em todos os casos (RN-27).
+    """
+    _, codigo = gerar_codigo_respeitando_intervalo(usuario)
+    if codigo:
+        enviar_codigo_redefinicao(usuario, codigo)
+        registrar(LogSistema.Nivel.INFO, "Código de redefinição enviado",
+                  f"Solicitação de redefinição para {usuario.email}", ip=ip)
+    else:
+        registrar(LogSistema.Nivel.WARN, "Código de redefinição não enviado",
+                  f"Novo pedido para {usuario.email} antes do intervalo mínimo", ip=ip)
+
+
+def codigo_pendente(usuario):
+    """O código mais recente ainda não utilizado do usuário, ou None."""
+    return (CodigoVerificacao.objects
+            .filter(usuario=usuario, utilizado=False)
+            .order_by("-data_geracao").first())
+
+
+def confirmar_codigo(pendente, digitado):
+    """RN-25 - aceita o código se estiver válido e conferir; marca como utilizado (uso único)."""
+    if pendente and pendente.valido and pendente.confere(digitado):
+        pendente.utilizado = True
+        pendente.save()
+        return True
+    return False
+
+
+def erro_de_codigo(pendente, usuario, ip, como_pedir_outro):
+    """
+    Conta o erro no código pendente e devolve a mensagem para a tela.
+
+    Ao atingir MAX_TENTATIVAS_CODIGO o código é invalidado: nem o valor certo é aceito
+    depois disso, e o usuário precisa solicitar um novo código.
+    """
+    if pendente is None or pendente.utilizado or timezone.now() >= pendente.data_expiracao:
+        return "Código inválido ou expirado."
+
+    limite = settings.VIGENT["MAX_TENTATIVAS_CODIGO"]
+    bloqueio = f"Código bloqueado após {limite} tentativas incorretas. {como_pedir_outro}"
+    if pendente.bloqueado:
+        return bloqueio
+
+    pendente.registrar_erro()
+    if pendente.bloqueado:
+        registrar(LogSistema.Nivel.WARN, "Código de verificação bloqueado",
+                  f"{limite} tentativas incorretas para {usuario.email}", usuario, ip)
+        return bloqueio
+    return f"Código incorreto. Tentativas restantes: {limite - pendente.tentativas_erradas}."
+
+
+#RN-33 termo de uso versionado
+def registrar_aceite(usuario, ip=None):
+    """Grava o aceite da versão vigente. Devolve o aceite (o já existente, se houver)."""
+    termo = TermoUso.vigente()
+    if termo is None:
+        return None
+    anterior = usuario.ultimo_aceite
+    try:
+        with transaction.atomic():
+            aceite = AceiteTermo.objects.create(usuario=usuario, termo=termo, ip=ip)
+    except IntegrityError:   # dois envios simultâneos: o primeiro já registrou
+        return AceiteTermo.objects.get(usuario=usuario, termo=termo)
+
+    detalhe = f"Versão {termo.versao}"
+    if anterior is not None:
+        detalhe += f" (antes: versão {anterior.termo.versao})"
+    registrar(LogSistema.Nivel.INFO, "Termo de uso aceito", detalhe, usuario, ip)
+    return aceite
+
+
+def publicar_termo(dados, publicado_por, ip):
+    """Publica uma versão nova do termo. Quem publicou escreveu o texto: o aceite dele já
+    fica registrado. Todos os outros precisam aceitar no próximo acesso."""
+    with transaction.atomic():
+        termo = TermoUso.objects.create(publicado_por=publicado_por, **dados)
+        registrar(LogSistema.Nivel.WARN, "Nova versão do termo de uso publicada",
+                  f"Versão {termo.versao}: todos precisam aceitar no próximo acesso",
+                  publicado_por, ip)
+    registrar_aceite(publicado_por, ip)
+    return termo
 
 
 #RN-34/RN-35 desligamento e pseudonimização

@@ -384,7 +384,7 @@ class EntradasMaliciosasTest(CenarioSeguranca):
         self.assertEqual(list(resposta.context["colaboradores"]), [])
 
     def test_login_ignora_redirecionamento_para_site_externo(self):
-        with patch("contas.views.enviar_codigo_verificacao"):
+        with patch("contas.services.enviar_codigo_verificacao"):
             resposta = self.client.post(
                 f"{reverse('contas:login')}?next=https://site-malicioso.example",
                 {"email": "rh@nortex.com.br", "senha": "senha-123"})
@@ -393,7 +393,7 @@ class EntradasMaliciosasTest(CenarioSeguranca):
     def test_cadastro_recusa_grupo_inexistente(self):
         # Corrigido: o grupo é validado contra Usuario.Grupo antes de criar a conta.
         self.client.force_login(self.rh)
-        with patch("contas.views.enviar_primeiro_acesso"):
+        with patch("contas.services.enviar_primeiro_acesso"):
             self.client.post(reverse("contas:cadastrar"), {
                 "nome": "Fulano de Tal", "email": "fulano@nortex.com.br", "cargo": "Analista",
                 "grupo": "SUPERADMIN"})
@@ -424,7 +424,7 @@ class LimitesDeRequisicaoTest(CenarioSeguranca):
 
     def test_reenvio_de_codigo_tem_intervalo_minimo(self):
         # Corrigido: só sai outro código depois de INTERVALO_REENVIO_CODIGO_MIN minutos.
-        with patch("contas.views.enviar_codigo_verificacao"):
+        with patch("contas.services.enviar_codigo_verificacao"):
             self.client.post(reverse("contas:login"),
                              {"email": "rh@nortex.com.br", "senha": "senha-123"})
             for _ in range(5):

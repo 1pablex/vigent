@@ -5,19 +5,17 @@ alterada: "editar" é partir do texto vigente e publicar outra versão, que todo
 aceitar no próximo acesso. A publicação só acontece depois da pré-visualização.
 """
 from django.contrib import messages
-from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
 
-from auditoria.models import LogSistema
-from auditoria.services import registrar
 from treinamentos.views_rh import rh_obrigatorio
 
 from .forms import NovaVersaoTermoForm, proxima_versao
 from .models import TermoUso, Usuario
 from .rede import ip_do_cliente
-from .termos import formatar_termo, registrar_aceite
+from .services import publicar_termo
+from .termos import formatar_termo
 
 
 def _contas_que_aceitam():
@@ -71,13 +69,7 @@ def nova(request):
     if acao != "publicar":
         return redirect("termo_rh:nova")
 
-    with transaction.atomic():
-        termo = TermoUso.objects.create(publicado_por=request.user, **form.cleaned_data)
-        registrar(LogSistema.Nivel.WARN, "Nova versão do termo de uso publicada",
-                  f"Versão {termo.versao}: todos precisam aceitar no próximo acesso",
-                  request.user, ip_do_cliente(request))
-    # quem publicou escreveu o texto: o aceite dele já fica registrado
-    registrar_aceite(request.user, ip_do_cliente(request))
+    termo = publicar_termo(form.cleaned_data, request.user, ip_do_cliente(request))
     messages.success(request, f"Versão {termo.versao} publicada. Os colaboradores verão o "
                               "termo atualizado no próximo acesso.")
     return redirect("termo_rh:lista")
