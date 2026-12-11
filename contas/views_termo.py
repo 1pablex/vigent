@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
 
 from auditoria.models import LogSistema
-from core.services import registrar
+from auditoria.services import registrar
 from treinamentos.views_rh import rh_obrigatorio
 
 from .forms import NovaVersaoTermoForm, proxima_versao

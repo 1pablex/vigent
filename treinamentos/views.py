@@ -2,16 +2,26 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from core import services
+from certificacao.services import situacao
 from treinamentos.models import Curso
+from treinamentos.services import (
+    aula_concluida,
+    aula_liberada,
+    curso_concluido,
+    cursos_do_usuario,
+    cursos_publicados_do_usuario,
+    etapa_atual,
+    progresso,
+    registrar_presenca,
+)
 
 
 @login_required
 def meus_treinamentos(request):
     usuario = request.user
     itens = []
-    for curso in services.cursos_publicados_do_usuario(usuario):
-        sit, cert = services.situacao(usuario, curso)
+    for curso in cursos_publicados_do_usuario(usuario):
+        sit, cert = situacao(usuario, curso)
         iniciado = curso.presencas.filter(usuario=usuario).exists()
         itens.append({
             "curso": curso, "situacao": sit, "certificado": cert,
@@ -26,33 +36,33 @@ def meus_treinamentos(request):
 def abrir_curso(request, curso_id):
     """Registra a presença (RN-05) e leva para a etapa correta do curso."""
     curso = get_object_or_404(Curso, pk=curso_id)
-    if curso not in services.cursos_do_usuario(request.user):
+    if curso not in cursos_do_usuario(request.user):
         return redirect("treinamentos:inicio")      # RN-02
 
-    services.registrar_presenca(request.user, curso)
+    registrar_presenca(request.user, curso)
     return redirect("treinamentos:curso", curso_id=curso.id)
 
 #check-in para saber se o usuario ja deveria estar nessa etapa
 @login_required
 def curso(request, curso_id):
     curso = get_object_or_404(Curso, pk=curso_id)
-    if curso not in services.cursos_do_usuario(request.user):
+    if curso not in cursos_do_usuario(request.user):
         return redirect("treinamentos:inicio")
 
-    etapa = services.etapa_atual(request.user, curso)
+    etapa = etapa_atual(request.user, curso)
     if etapa == 2:
         return redirect("avaliacoes:reacao", curso_id=curso.id)
     if etapa == 3:
         return redirect("avaliacoes:prova", curso_id=curso.id)
 
     aulas = list(curso.aulas.prefetch_related("slides"))
-    atual = next((a for a in aulas if not services.aula_concluida(request.user, a)), aulas[-1])
+    atual = next((a for a in aulas if not aula_concluida(request.user, a)), aulas[-1])
     if request.GET.get("aula"):
         pedida = next((a for a in aulas if str(a.id) == request.GET["aula"]), None)
-        if pedida and services.aula_liberada(request.user, pedida):
+        if pedida and aula_liberada(request.user, pedida):
             atual = pedida
 
-    prog = services.progresso(request.user, atual)
+    prog = progresso(request.user, atual)
     slides = list(atual.slides.all())
 
     #o colaborador pode revisitar o que já viu e avançar um slide por vez
@@ -76,8 +86,8 @@ def curso(request, curso_id):
     navegacao = [{
         "aula": a,
         "atual": a.id == atual.id,
-        "concluida": services.aula_concluida(request.user, a),
-        "liberada": services.aula_liberada(request.user, a),
+        "concluida": aula_concluida(request.user, a),
+        "liberada": aula_liberada(request.user, a),
     } for a in aulas]
 
     marcadores = [{"ordem": n, "visto": n in vistos, "atual": n == indice}
@@ -91,8 +101,8 @@ def curso(request, curso_id):
         "anterior": indice - 1 if indice > 0 else None,
         "seguinte": indice + 1 if indice < len(slides) - 1 else None,
         "percentual": round(len(vistos) / len(slides) * 100) if slides else 0,
-        "concluida": services.aula_concluida(request.user, atual),
-        "curso_concluido": services.curso_concluido(request.user, curso),
+        "concluida": aula_concluida(request.user, atual),
+        "curso_concluido": curso_concluido(request.user, curso),
         "proxima": proxima,
         "presenca": curso.presencas.filter(usuario=request.user).first(),
         "etapa": 1,

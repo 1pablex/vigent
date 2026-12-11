@@ -14,9 +14,9 @@ from django.urls import reverse
 
 from auditoria.models import EmailEnviado
 from contas.models import CodigoVerificacao
+from contas.services import gerar_codigo_verificacao
 from contas.termos import registrar_aceite
 from core.correio import MASCARA, enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
-from core.services import gerar_codigo_verificacao
 
 Usuario = get_user_model()
 

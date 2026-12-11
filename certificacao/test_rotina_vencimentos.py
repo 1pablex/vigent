@@ -25,7 +25,7 @@ def certificado(dias):
 
 @tag("unitario")
 @patch(f"{MODULO}.registrar")
-@patch(f"{MODULO}.ExecucaoRotina")
+@patch("auditoria.services.ExecucaoRotina")
 @patch(f"{MODULO}.enviar_alerta_vencimento")
 @patch(f"{MODULO}.NotificacaoEnviada")
 @patch(f"{MODULO}.certificados_monitorados")

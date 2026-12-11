@@ -7,9 +7,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from auditoria.models import EmailEnviado, ExecucaoRotina, LogSistema, RegistroAcesso
+from auditoria.services import registrar, rotinas_atrasadas
+from avaliacoes.services import reciclar
 from contas.models import Departamento, Usuario
-from core import services
+from contas.services import remover_colaborador
 from core.correio import enviar_notificacao_reciclagem
+from core.services import conformidade_por_departamento, kpis_conformidade, matriz_conformidade, qualidade_percebida
 from treinamentos.models import Curso
 
 """apos login (tela de inicio) """
@@ -68,7 +71,7 @@ def rh_remover_colaborador(request, usuario_id):
         messages.error(request, "Você não pode remover a sua própria conta.")
     elif usuario.is_active:
         matricula = usuario.matricula
-        services.remover_colaborador(usuario, request.user)
+        remover_colaborador(usuario, request.user)
         messages.success(request, f"Matrícula {matricula} desligada e dados pseudonimizados.")
     return redirect("core:rh_colaboradores")
 
@@ -141,7 +144,7 @@ def rh_conformidade(request):
         messages.success(request, "Rotinas de vencimento e expurgo executadas.")
         return redirect("core:rh_conformidade")
 
-    linhas_completas = services.matriz_conformidade()
+    linhas_completas = matriz_conformidade()
 
     busca = (request.GET.get("busca") or "").strip().lower()
     situacao_filtro = request.GET.get("situacao") or "TODOS"
@@ -163,11 +166,11 @@ def rh_conformidade(request):
         "linhas": pagina,
         "pagina": pagina,
         "total_linhas": len(linhas),
-        "kpis": services.kpis_conformidade(linhas_completas),
-        "departamentos": services.conformidade_por_departamento(linhas_completas),
-        "qualidade": services.qualidade_percebida(linhas_completas),
+        "kpis": kpis_conformidade(linhas_completas),
+        "departamentos": conformidade_por_departamento(linhas_completas),
+        "qualidade": qualidade_percebida(linhas_completas),
         "ultima_execucao": ExecucaoRotina.objects.order_by("-data_hora").first(),
-        "rotinas_atrasadas": services.rotinas_atrasadas(),
+        "rotinas_atrasadas": rotinas_atrasadas(),
     })
 
 @login_required
@@ -181,9 +184,9 @@ def rh_solicitar_reciclagem(request, usuario_id, curso_id):
     usuario = get_object_or_404(Usuario, pk=usuario_id)
     curso = get_object_or_404(Curso, pk=curso_id)
 
-    services.reciclar(usuario, curso)
+    reciclar(usuario, curso)
     enviar_notificacao_reciclagem(usuario, curso)
-    services.registrar(LogSistema.Nivel.INFO, "Reciclagem solicitada pelo RH",
+    registrar(LogSistema.Nivel.INFO, "Reciclagem solicitada pelo RH",
               f"{usuario.nome} - {curso.nome} - progresso reiniciado, colaborador notificado",
               request.user)
     messages.success(request,

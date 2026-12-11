@@ -10,7 +10,8 @@ from brevo.transactional_emails import (
 from django.conf import settings
 from django.urls import reverse
 
-from auditoria.models import EmailEnviado, LogSistema
+from auditoria.models import LogSistema
+from auditoria.services import registrar, registrar_email
 
 DOMINIO_SEM_ENTREGA = ".invalid"   # RFC 2606: reservado, nunca existe na internet
 MASCARA = "******"
@@ -36,18 +37,15 @@ def _enviar(destinatario, assunto, corpo_texto, tipo, segredo=None):
     é mascarado no registro da auditoria: o banco nunca guarda credencial em texto.
     """
     corpo_auditoria = corpo_texto.replace(segredo, MASCARA) if segredo else corpo_texto
-    registro = EmailEnviado(tipo=tipo, destinatario=destinatario,
-                            assunto=assunto, corpo=corpo_auditoria)
     if segredo and settings.DEBUG:
         # Só em desenvolvimento: permite entrar sem chave do Brevo, lendo no terminal.
         print(f"[DEBUG] {tipo} para {destinatario}: {segredo}")
     if destinatario.lower().endswith(DOMINIO_SEM_ENTREGA):
         # Contas de demonstração: o e-mail fica registrado na auditoria, mas não sai
         # pelo Brevo (não gasta cota nem prejudica a reputação do remetente).
-        registro.entregue = False
-        registro.erro = "Endereço de demonstração (.invalid): envio não realizado."
-        registro.save()
-        return registro
+        return registrar_email(tipo, destinatario, assunto, corpo_auditoria, entregue=False,
+                               erro="Endereço de demonstração (.invalid): envio não realizado.")
+    erro = ""
     try:
         cliente = Brevo(api_key=settings.BREVO_API_KEY)
         cliente.transactional_emails.send_transac_email(
@@ -57,21 +55,18 @@ def _enviar(destinatario, assunto, corpo_texto, tipo, segredo=None):
                 name="Vigent", email=settings.DEFAULT_FROM_EMAIL),
             to=[SendTransacEmailRequestToItem(email=destinatario)],
         )
-        registro.entregue = True
+        entregue = True
     except ApiError as exc:
-        registro.entregue = False
-        registro.erro = f"[{exc.status_code}] {exc.body}"[:500]
-        LogSistema.objects.create(
-            nivel=LogSistema.Nivel.ERRO, evento="Falha no envio de e-mail",
-            detalhe=f"{destinatario} - [{exc.status_code}] {exc.body}"[:500])
+        entregue = False
+        erro = f"[{exc.status_code}] {exc.body}"[:500]
+        registrar(LogSistema.Nivel.ERRO, "Falha no envio de e-mail",
+                  f"{destinatario} - [{exc.status_code}] {exc.body}"[:500])
     except Exception as exc:
-        registro.entregue = False
-        registro.erro = str(exc)[:500]
-        LogSistema.objects.create(
-            nivel=LogSistema.Nivel.ERRO, evento="Falha no envio de e-mail",
-            detalhe=f"{destinatario} - {exc}"[:500])
-    registro.save()
-    return registro
+        entregue = False
+        erro = str(exc)[:500]
+        registrar(LogSistema.Nivel.ERRO, "Falha no envio de e-mail",
+                  f"{destinatario} - {exc}"[:500])
+    return registrar_email(tipo, destinatario, assunto, corpo_auditoria, entregue, erro)
 
 
 def enviar_primeiro_acesso(usuario, senha_provisoria):

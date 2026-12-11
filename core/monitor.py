@@ -15,6 +15,7 @@ import urllib.request
 from django.conf import settings
 
 from auditoria.models import LogSistema
+from auditoria.services import registrar
 
 # Healthchecks.io: o endereço base indica sucesso; /start e /fail indicam início e falha.
 SUFIXOS = {"inicio": "/start", "sucesso": "", "falha": "/fail"}
@@ -43,5 +44,4 @@ def avisar(estado, resumo=""):
 
 def _registrar_falha(detalhe):
     # O endereço não entra no log: ele é o segredo que autentica os avisos.
-    LogSistema.objects.create(nivel=LogSistema.Nivel.WARN,
-                              evento="Falha ao avisar o monitor das rotinas", detalhe=detalhe)
+    registrar(LogSistema.Nivel.WARN, "Falha ao avisar o monitor das rotinas", detalhe)

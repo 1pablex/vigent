@@ -11,6 +11,7 @@ import nh3
 from django.db import IntegrityError, transaction
 
 from auditoria.models import LogSistema
+from auditoria.services import registrar
 
 from .models import AceiteTermo, TermoUso
 
@@ -87,6 +88,5 @@ def registrar_aceite(usuario, ip=None):
     detalhe = f"Versão {termo.versao}"
     if anterior is not None:
         detalhe += f" (antes: versão {anterior.termo.versao})"
-    LogSistema.objects.create(nivel=LogSistema.Nivel.INFO, evento="Termo de uso aceito",
-                              detalhe=detalhe, usuario=usuario, ip=ip)
+    registrar(LogSistema.Nivel.INFO, "Termo de uso aceito", detalhe, usuario, ip)
     return aceite

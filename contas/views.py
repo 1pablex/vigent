@@ -16,12 +16,13 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.safestring import mark_safe
 
 from auditoria.models import LogSistema, RegistroAcesso
+from auditoria.services import registrar, registrar_acesso
 from contas.models import CodigoVerificacao, Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
+from contas.services import gerar_codigo_verificacao
 from contas.sessao import marcar_sessao_ativa
 from contas.termos import formatar_termo, registrar_aceite
 from core.correio import enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
-from core.services import gerar_codigo_verificacao, registrar
 
 
 def _ip(request):
@@ -129,7 +130,7 @@ def tela_login(request):
         if _bloqueado_por_forca_bruta(email, ip):
             erro = ("Muitas tentativas de acesso em pouco tempo. Aguarde alguns "
                     "minutos antes de tentar novamente.")
-            RegistroAcesso.objects.create(
+            registrar_acesso(
                 identificacao=email or "-", evento="Bloqueio por força bruta",
                 grupo="-", ip=ip, resultado="Bloqueado temporariamente")
             registrar(LogSistema.Nivel.WARN, "Login bloqueado",
@@ -143,19 +144,19 @@ def tela_login(request):
             existente = Usuario.objects.filter(email=email).first()
             if existente and not existente.is_active:
                 erro = "Conta desativada. Procure o setor de RH."   # RN-16
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=email, evento="Tentativa de login",
                     grupo="-", ip=ip, resultado="Conta desativada")
                 registrar(LogSistema.Nivel.WARN, "Login recusado",
                           f"Conta desativada - {email}")
             else:
                 erro = "E-mail ou senha inválidos."
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=email or "-", evento="Credencial inválida",
                     grupo="-", ip=ip, resultado="Negado")
         elif usuario.senha_provisoria:   # RN-26 - 2FA dispensado no primeiro acesso
             login(request, usuario)
-            RegistroAcesso.objects.create(
+            registrar_acesso(
                 identificacao=usuario.email, evento="Login realizado",
                 grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
             registrar(LogSistema.Nivel.INFO, "Login realizado (senha provisória)",
@@ -395,7 +396,7 @@ def verificar_codigo(request):
                 destino = request.session.pop("destino_pos_login", None)
                 login(request, usuario)
                 ip = _ip(request)
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=usuario.email, evento="Login realizado",
                     grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
                 registrar(LogSistema.Nivel.INFO, "Login realizado",

@@ -14,8 +14,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from auditoria.models import ExecucaoRotina, LogSistema
+from auditoria.services import rotinas_atrasadas
 from core import monitor
-from core.services import rotinas_atrasadas
 
 Usuario = get_user_model()
 URL = "https://hc-ping.com/00000000-0000-0000-0000-000000000000"
