@@ -2,10 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from auditoria.models import LogSistema
-from auditoria.services import registrar
-from avaliacoes.models import AvaliacaoReacao
-from avaliacoes.services import corrigir_prova, tem_reacao, tentativas
+from avaliacoes.services import corrigir_prova, registrar_reacao, tem_reacao, tentativas
 from certificacao.services import emitir_certificado
 from treinamentos.models import Curso
 from treinamentos.services import curso_concluido, cursos_do_usuario
@@ -32,18 +29,9 @@ def reacao(request, curso_id):
             entendimento = int(request.POST.get("entendimento") or 0)
         except ValueError:
             didatica = entendimento = 0
-        if not (1 <= didatica <= 10) or not (1 <= entendimento <= 10):
-            erro = "Responda as duas questões para continuar."
-        else:
-            AvaliacaoReacao.objects.create(
-                usuario=request.user, curso=curso, nota_didatica=didatica,
-                nota_entendimento=entendimento,
-                comentario=(request.POST.get("comentario") or "").strip(),
-            )
-            registrar(
-                LogSistema.Nivel.INFO, "Avaliação de reação registrada",
-                f"{curso.nome} · didática {didatica} · entendimento {entendimento}",
-                request.user)
+        erro = registrar_reacao(request.user, curso, didatica, entendimento,
+                                (request.POST.get("comentario") or "").strip())
+        if erro is None:
             return redirect("avaliacoes:prova", curso_id=curso.id)
 
     return render(request, "avaliacoes/reacao.html",

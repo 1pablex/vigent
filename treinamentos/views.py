@@ -2,34 +2,24 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from certificacao.services import situacao
 from treinamentos.models import Curso
 from treinamentos.services import (
+    aula_aberta,
     aula_concluida,
     aula_liberada,
     curso_concluido,
     cursos_do_usuario,
-    cursos_publicados_do_usuario,
     etapa_atual,
     progresso,
     registrar_presenca,
+    treinamentos_do_colaborador,
 )
 
 
 @login_required
 def meus_treinamentos(request):
-    usuario = request.user
-    itens = []
-    for curso in cursos_publicados_do_usuario(usuario):
-        sit, cert = situacao(usuario, curso)
-        iniciado = curso.presencas.filter(usuario=usuario).exists()
-        itens.append({
-            "curso": curso, "situacao": sit, "certificado": cert,
-            "em_andamento": iniciado and sit == "PENDENTE",
-        })
-    ordem = {"VENCIDO": 0, "VENCENDO": 1, "PENDENTE": 2, "EM DIA": 3}
-    itens.sort(key=lambda i: ordem[i["situacao"]])
-    return render(request, "treinamentos/inicio.html", {"itens": itens})
+    return render(request, "treinamentos/inicio.html",
+                  {"itens": treinamentos_do_colaborador(request.user)})
 
 
 @login_required
@@ -56,29 +46,11 @@ def curso(request, curso_id):
         return redirect("avaliacoes:prova", curso_id=curso.id)
 
     aulas = list(curso.aulas.prefetch_related("slides"))
-    atual = next((a for a in aulas if not aula_concluida(request.user, a)), aulas[-1])
-    if request.GET.get("aula"):
-        pedida = next((a for a in aulas if str(a.id) == request.GET["aula"]), None)
-        if pedida and aula_liberada(request.user, pedida):
-            atual = pedida
+    atual = aula_aberta(request.user, aulas, request.GET.get("aula"))
 
     prog = progresso(request.user, atual)
     slides = list(atual.slides.all())
-
-    #o colaborador pode revisitar o que já viu e avançar um slide por vez
-    vistos_ate_agora = prog.slides_vistos or []
-    permitidos = set(vistos_ate_agora)
-    permitidos.add(max(vistos_ate_agora) + 1 if vistos_ate_agora else 0)
-
-    indice = max(vistos_ate_agora) if vistos_ate_agora else 0
-    if request.GET.get("slide"):
-        try:
-            pedido = int(request.GET["slide"])
-            if pedido in permitidos:
-                indice = max(0, min(pedido, len(slides) - 1))
-        except ValueError:
-            pass
-    prog.registrar_slide(indice)
+    indice = prog.abrir_slide(request.GET.get("slide"), len(slides))
 
     vistos = prog.slides_vistos or []
     proxima = curso.aulas.filter(ordem__gt=atual.ordem).order_by("ordem").first()

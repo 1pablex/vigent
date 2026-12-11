@@ -168,3 +168,24 @@ class ProgressoAula(models.Model):
             self.concluida = True
             self.data_conclusao = timezone.now()
         self.save()
+
+    def abrir_slide(self, pedido, total_slides):
+        """RN-06 - o colaborador revisita o que já viu e avança um slide por vez.
+
+        `pedido` é a posição pedida na tela (texto, pode vir vazio ou inválido). Sem pedido
+        válido, abre o último slide visto. Registra o slide aberto e devolve a posição.
+        """
+        vistos = self.slides_vistos or []
+        permitidos = set(vistos)
+        permitidos.add(max(vistos) + 1 if vistos else 0)
+
+        indice = max(vistos) if vistos else 0
+        if pedido:
+            try:
+                pedido = int(pedido)
+                if pedido in permitidos:
+                    indice = max(0, min(pedido, total_slides - 1))
+            except ValueError:
+                pass
+        self.registrar_slide(indice)
+        return indice

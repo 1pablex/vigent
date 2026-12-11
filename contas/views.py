@@ -22,11 +22,14 @@ from contas.services import (
     codigo_pendente,
     confirmar_codigo,
     criar_colaborador,
+    definir_senha_definitiva,
     enviar_codigo_login,
     erro_de_codigo,
     pode_ser_editado,
+    redefinir_senha_com_codigo,
     reenviar_codigo_login,
     registrar_aceite,
+    senha_minima,
     solicitar_redefinicao,
     validar_colaborador,
     valor_legivel,
@@ -57,11 +60,6 @@ def login_admin(request):
     """
     destino = _destino_seguro(request, request.GET.get("next")) or reverse("admin:index")
     return redirect(f"{reverse('contas:login')}?{urlencode({'next': destino})}")
-
-
-def senha_minima():
-    """RN-28 - tamanho mínimo da senha, configurável em VIGENT["SENHA_MINIMA"] (RNF-10)."""
-    return settings.VIGENT["SENHA_MINIMA"]
 
 
 def tela_login(request):
@@ -145,22 +143,11 @@ def definir_senha(request):
 
     erro = None
     if request.method == "POST":
-        nova = request.POST.get("nova1") or ""
-        repetida = request.POST.get("nova2") or ""
-        if len(nova) < senha_minima():
-            erro = f"A senha deve ter ao menos {senha_minima()} caracteres."
-        elif nova != repetida:
-            erro = "As senhas não coincidem."
-        elif request.user.check_password(nova):
-            erro = "A nova senha deve ser diferente da provisória."
-        else:
-            request.user.set_password(nova)
-            request.user.senha_provisoria = False
-            request.user.save()
+        erro = definir_senha_definitiva(request.user, request.POST.get("nova1") or "",
+                                        request.POST.get("nova2") or "")
+        if erro is None:
             update_session_auth_hash(request, request.user)
             marcar_sessao_ativa(request, request.user)   # a chave da sessão mudou acima
-            registrar(LogSistema.Nivel.INFO, "Senha alterada",
-                      "Troca obrigatória concluída", request.user)
             messages.success(request, "Senha definida com sucesso.")
             return redirect("core:inicio")
 
@@ -311,27 +298,11 @@ def redefinir_senha(request):
 
     erro = None
     if request.method == "POST":
-        codigo_digitado = (request.POST.get("codigo") or "").strip()
-        nova = request.POST.get("nova1") or ""
-        repetida = request.POST.get("nova2") or ""
-
-        usuario = Usuario.objects.filter(email=email, is_active=True).first()
-        pendente = codigo_pendente(usuario) if usuario else None
-
-        if len(nova) < senha_minima():
-            erro = f"A senha deve ter ao menos {senha_minima()} caracteres."
-        elif nova != repetida:
-            erro = "As senhas não coincidem."
-        elif not usuario or not confirmar_codigo(pendente, codigo_digitado):
-            erro = erro_de_codigo(pendente, usuario, _ip(request),
-                                  'Clique em "Pedir um novo código" para receber outro.')
-        else:
-            usuario.set_password(nova)
-            usuario.senha_provisoria = False
-            usuario.save()
+        erro = redefinir_senha_com_codigo(
+            email, (request.POST.get("codigo") or "").strip(),
+            request.POST.get("nova1") or "", request.POST.get("nova2") or "", _ip(request))
+        if erro is None:
             del request.session["reset_email"]
-            registrar(LogSistema.Nivel.INFO, "Senha redefinida",
-                      "Redefinição via 'esqueci minha senha' concluída", usuario)
             messages.success(request, "Senha redefinida com sucesso. Faça login com a nova senha.")
             return redirect("contas:login")
 

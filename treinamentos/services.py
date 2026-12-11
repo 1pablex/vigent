@@ -1,12 +1,14 @@
 """Regras de negócio dos treinamentos: cursos por departamento, presença e progresso.
 
-Dependências: auditoria.services (registro dos eventos) e avaliacoes.services
-(etapa_atual consulta a reação). O sentido é sempre treinamentos -> avaliacoes;
-avaliacoes.services não importa este arquivo.
+Dependências: auditoria.services (registro dos eventos), avaliacoes.services
+(etapa_atual consulta a reação) e certificacao.services (situação de cada curso na lista
+do colaborador). O sentido é sempre treinamentos -> avaliacoes/certificacao; nenhum dos
+dois importa este arquivo.
 """
 from auditoria.models import LogSistema
 from auditoria.services import registrar
 from avaliacoes.services import tem_reacao
+from certificacao.services import situacao
 from treinamentos.models import Curso, Presenca, ProgressoAula
 
 
@@ -28,6 +30,25 @@ def cursos_do_usuario(usuario):
 
 def cursos_publicados_do_usuario(usuario):
     return [c for c in cursos_do_usuario(usuario) if c.publicado]
+
+
+# ordem da lista do colaborador: o mais urgente primeiro
+PRIORIDADE_SITUACAO = {"VENCIDO": 0, "VENCENDO": 1, "PENDENTE": 2, "EM DIA": 3}
+
+
+def treinamentos_do_colaborador(usuario):
+    """RF-05 - cursos publicados do colaborador com a situação de cada um, do mais urgente
+    (vencido) ao em dia. Em andamento = já abriu o curso e ainda não tem certificado."""
+    itens = []
+    for curso in cursos_publicados_do_usuario(usuario):
+        sit, cert = situacao(usuario, curso)
+        iniciado = curso.presencas.filter(usuario=usuario).exists()
+        itens.append({
+            "curso": curso, "situacao": sit, "certificado": cert,
+            "em_andamento": iniciado and sit == "PENDENTE",
+        })
+    itens.sort(key=lambda i: PRIORIDADE_SITUACAO[i["situacao"]])
+    return itens
 
 
 #RN-05 presença
@@ -58,6 +79,17 @@ def curso_concluido(usuario, curso):
 def aula_liberada(usuario, aula):
     anterior = aula.curso.aulas.filter(ordem__lt=aula.ordem).order_by("-ordem").first()
     return anterior is None or aula_concluida(usuario, anterior)
+
+
+def aula_aberta(usuario, aulas, aula_pedida=None):
+    """RN-06 - abre a primeira aula não concluída. Outra aula só abre se estiver liberada
+    (a anterior concluída). `aula_pedida` é o id pedido na tela, em texto."""
+    atual = next((a for a in aulas if not aula_concluida(usuario, a)), aulas[-1])
+    if aula_pedida:
+        pedida = next((a for a in aulas if str(a.id) == aula_pedida), None)
+        if pedida and aula_liberada(usuario, pedida):
+            atual = pedida
+    return atual
 
 
 def etapa_atual(usuario, curso):

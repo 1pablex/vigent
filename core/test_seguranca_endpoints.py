@@ -273,7 +273,7 @@ class AcessoAObjetosDeTerceirosTest(CenarioSeguranca):
 
 class AcoesDestrutivasSoViaPostTest(CenarioSeguranca):
 
-    @patch("core.views.enviar_notificacao_reciclagem")
+    @patch("avaliacoes.services.enviar_notificacao_reciclagem")
     def test_get_nao_executa_acoes_destrutivas(self, enviar_notificacao):
         self.client.force_login(self.rh)
         antes = self.estado()

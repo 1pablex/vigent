@@ -96,6 +96,62 @@ def criar_colaborador(dados, registrado_por):
     return novo
 
 
+#RN-18/RN-28 senha
+def senha_minima():
+    """RN-28 - tamanho mínimo da senha, configurável em VIGENT["SENHA_MINIMA"] (RNF-10)."""
+    return settings.VIGENT["SENHA_MINIMA"]
+
+
+def validar_nova_senha(nova, repetida):
+    """RN-28 - tamanho mínimo e confirmação. Devolve a mensagem de erro, ou None."""
+    if len(nova) < senha_minima():
+        return f"A senha deve ter ao menos {senha_minima()} caracteres."
+    if nova != repetida:
+        return "As senhas não coincidem."
+    return None
+
+
+def definir_senha_definitiva(usuario, nova, repetida):
+    """RN-18 - troca obrigatória da senha provisória no primeiro acesso.
+
+    Devolve a mensagem de erro, ou None quando gravou. A sessão (chave nova e sessão
+    única) é atualizada pela view, que tem a requisição.
+    """
+    erro = validar_nova_senha(nova, repetida)
+    if erro:
+        return erro
+    if usuario.check_password(nova):
+        return "A nova senha deve ser diferente da provisória."
+    usuario.set_password(nova)
+    usuario.senha_provisoria = False
+    usuario.save()
+    registrar(LogSistema.Nivel.INFO, "Senha alterada", "Troca obrigatória concluída", usuario)
+    return None
+
+
+def redefinir_senha_com_codigo(email, codigo_digitado, nova, repetida, ip):
+    """RF-23, RN-25, RN-28 - redefinição por código enviado ao e-mail.
+
+    Devolve a mensagem de erro, ou None quando gravou. Um código errado conta como
+    tentativa (erro_de_codigo).
+    """
+    usuario = Usuario.objects.filter(email=email, is_active=True).first()
+    pendente = codigo_pendente(usuario) if usuario else None
+
+    erro = validar_nova_senha(nova, repetida)
+    if erro:
+        return erro
+    if not usuario or not confirmar_codigo(pendente, codigo_digitado):
+        return erro_de_codigo(pendente, usuario, ip,
+                              'Clique em "Pedir um novo código" para receber outro.')
+    usuario.set_password(nova)
+    usuario.senha_provisoria = False
+    usuario.save()
+    registrar(LogSistema.Nivel.INFO, "Senha redefinida",
+              "Redefinição via 'esqueci minha senha' concluída", usuario)
+    return None
+
+
 #RF-04/RN-02/RN-42 edição de colaboradores
 # campo do Usuario -> rótulo usado na trilha de auditoria
 CAMPOS_EDITAVEIS = {"nome": "Nome", "email": "E-mail", "cargo": "Cargo",
@@ -303,6 +359,13 @@ DOMINIO_PSEUDONIMO = "pseudonimizado.invalid"
 
 def pseudonimo_de(usuario):
     return f"colab{usuario.matricula}"
+
+
+def motivo_para_nao_remover(usuario, removido_por):
+    """RN-36 - o RH não remove a própria conta. Devolve a mensagem, ou None se pode."""
+    if usuario.pk == removido_por.pk:
+        return "Você não pode remover a sua própria conta."
+    return None
 
 
 @transaction.atomic

@@ -7,11 +7,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from auditoria.models import EmailEnviado, ExecucaoRotina, LogSistema, RegistroAcesso
-from auditoria.services import registrar, rotinas_atrasadas
-from avaliacoes.services import reciclar
+from auditoria.services import rotinas_atrasadas
+from avaliacoes.services import solicitar_reciclagem
 from contas.models import Departamento, Usuario
-from contas.services import remover_colaborador
-from core.correio import enviar_notificacao_reciclagem
+from contas.services import motivo_para_nao_remover, remover_colaborador
 from core.services import conformidade_por_departamento, kpis_conformidade, matriz_conformidade, qualidade_percebida
 from treinamentos.models import Curso
 
@@ -67,8 +66,9 @@ def rh_remover_colaborador(request, usuario_id):
         return redirect("core:rh_colaboradores")
 
     usuario = get_object_or_404(Usuario, pk=usuario_id)
-    if usuario.pk == request.user.pk:
-        messages.error(request, "Você não pode remover a sua própria conta.")
+    erro = motivo_para_nao_remover(usuario, request.user)
+    if erro:
+        messages.error(request, erro)
     elif usuario.is_active:
         matricula = usuario.matricula
         remover_colaborador(usuario, request.user)
@@ -184,11 +184,7 @@ def rh_solicitar_reciclagem(request, usuario_id, curso_id):
     usuario = get_object_or_404(Usuario, pk=usuario_id)
     curso = get_object_or_404(Curso, pk=curso_id)
 
-    reciclar(usuario, curso)
-    enviar_notificacao_reciclagem(usuario, curso)
-    registrar(LogSistema.Nivel.INFO, "Reciclagem solicitada pelo RH",
-              f"{usuario.nome} - {curso.nome} - progresso reiniciado, colaborador notificado",
-              request.user)
+    solicitar_reciclagem(usuario, curso, request.user)
     messages.success(request,
         f"{usuario.nome} foi notificado por e-mail, e o treinamento em {curso.nome} foi reiniciado.")
     return redirect("core:rh_conformidade")

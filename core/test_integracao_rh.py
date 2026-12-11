@@ -170,7 +170,7 @@ class PainelRhIntegracaoTest(TestCase):
         self.assertRedirects(resposta, reverse("core:rh_conformidade"))
         self.assertTrue(ExecucaoRotina.objects.exists())
 
-    @patch("core.views.enviar_notificacao_reciclagem")
+    @patch("avaliacoes.services.enviar_notificacao_reciclagem")
     def test_deve_reiniciar_treinamento_e_notificar_colaborador(self, enviar_notificacao):
         # Arrange
         ProgressoAula.objects.create(usuario=self.colaborador, aula=self.aula, concluida=True)
@@ -193,7 +193,7 @@ class PainelRhIntegracaoTest(TestCase):
         self.assertTrue(LogSistema.objects.filter(
             evento="Reciclagem solicitada pelo RH", usuario=self.rh).exists())
 
-    @patch("core.views.enviar_notificacao_reciclagem")
+    @patch("avaliacoes.services.enviar_notificacao_reciclagem")
     def test_reciclagem_via_get_nao_altera_dados(self, enviar_notificacao):
         # Arrange
         ProgressoAula.objects.create(usuario=self.colaborador, aula=self.aula, concluida=True)
