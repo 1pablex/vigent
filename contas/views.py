@@ -6,7 +6,7 @@ da tela.
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,6 +16,7 @@ from django.utils.safestring import mark_safe
 
 from auditoria.models import LogSistema
 from auditoria.services import registrar, registrar_acesso
+from contas.decorators import rh_obrigatorio
 from contas.models import Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
 from contas.services import (
@@ -23,6 +24,7 @@ from contas.services import (
     bloqueado_por_forca_bruta,
     codigo_pendente,
     confirmar_codigo,
+    conta_desativada,
     criar_colaborador,
     definir_senha_definitiva,
     enviar_codigo_login,
@@ -42,10 +44,6 @@ from contas.sessao import marcar_sessao_ativa
 from contas.termos import formatar_termo
 
 
-def _ip(request):
-    return ip_do_cliente(request)
-
-
 def _destino_seguro(request, destino):
     """Endereço para onde voltar depois do login, só se for deste mesmo site (evita o
     redirecionamento aberto: ?next=https://site-malicioso não é seguido)."""
@@ -55,6 +53,7 @@ def _destino_seguro(request, destino):
     return None
 
 
+@login_not_required
 def login_admin(request):
     """O login do Django Admin passa pelo login do Vigent, com a verificação em duas etapas.
 
@@ -66,6 +65,7 @@ def login_admin(request):
     return redirect(f"{reverse('contas:login')}?{urlencode({'next': destino})}")
 
 
+@login_not_required
 def tela_login(request):
     if request.user.is_authenticated:
         return redirect("core:inicio")
@@ -74,7 +74,7 @@ def tela_login(request):
     if request.method == "POST":
         email = (request.POST.get("email") or "").strip().lower()   # RN-17
         senha = request.POST.get("senha") or ""
-        ip = _ip(request)
+        ip = ip_do_cliente(request)
 
         if bloqueado_por_forca_bruta(email, ip):
             erro = ("Muitas tentativas de acesso em pouco tempo. Aguarde alguns "
@@ -90,8 +90,7 @@ def tela_login(request):
         usuario = authenticate(request, username=email, password=senha)
 
         if usuario is None:
-            existente = Usuario.objects.filter(email=email).first()
-            if existente and not existente.is_active:
+            if conta_desativada(email, senha):
                 erro = "Conta desativada. Procure o setor de RH."   # RN-16
                 registrar_acesso(
                     identificacao=email, evento="Tentativa de login",
@@ -125,11 +124,13 @@ def tela_login(request):
 
     return render(request, "contas/login.html", {"erro": erro})
 
+@login_not_required
 def sair(request):
     logout(request)
     return redirect("contas:login")
 
 
+@login_not_required
 def ver_politica_privacidade(request):
     """RF-24 - política de privacidade disponível ao colaborador (versão vigente)."""
     termo = TermoUso.vigente()
@@ -157,12 +158,9 @@ def definir_senha(request):
 
     return render(request, "contas/definir_senha.html", {"erro": erro, "senha_minima": senha_minima()})
 
-@login_required
+@rh_obrigatorio
 def cadastrar_colaborador(request):
     """RF-17, RF-18, RN-15, RN-19, RN-20."""
-    if not request.user.e_rh:
-        return redirect("core:inicio")
-
     erro = None
     if request.method == "POST":
         erro, dados = validar_colaborador(request.POST)
@@ -182,7 +180,7 @@ def cadastrar_colaborador(request):
     })
 
 
-@login_required
+@rh_obrigatorio
 def editar_colaborador(request, usuario_id):
     """RF-04, RN-02, RN-42 - o RH corrige o cadastro ou muda o colaborador de departamento.
 
@@ -190,9 +188,6 @@ def editar_colaborador(request, usuario_id):
     certificados já emitidos continuam valendo. Conta desligada não é editada: os
     dados pseudonimizados não podem voltar a identificar o titular (RN-34).
     """
-    if not request.user.e_rh:
-        return redirect("core:inicio")
-
     colaborador = get_object_or_404(Usuario.objects.select_related("departamento"), pk=usuario_id)
     if not pode_ser_editado(colaborador):
         messages.error(request, "Conta desligada não pode ser editada.")
@@ -229,6 +224,7 @@ def editar_colaborador(request, usuario_id):
         "valores": valores,
     })
 
+@login_not_required
 def verificar_codigo(request):
     """RF-21, RN-25 - segundo fator por código enviado por e-mail."""
     usuario_id = request.session.get("pre_2fa_usuario_id")
@@ -255,7 +251,7 @@ def verificar_codigo(request):
                 del request.session["pre_2fa_usuario_id"]
                 destino = request.session.pop("destino_pos_login", None)
                 login(request, usuario)
-                ip = _ip(request)
+                ip = ip_do_cliente(request)
                 registrar_acesso(
                     identificacao=usuario.email, evento="Login realizado",
                     grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
@@ -266,11 +262,12 @@ def verificar_codigo(request):
                     return redirect("contas:definir_senha")
                 return redirect(destino or "core:inicio")
             else:
-                erro = erro_de_codigo(pendente, usuario, _ip(request),
+                erro = erro_de_codigo(pendente, usuario, ip_do_cliente(request),
                                       'Clique em "Reenviar código" para receber outro.')
 
     return render(request, "contas/verificar_codigo.html", {"erro": erro, "email": usuario.email})
 
+@login_not_required
 def esqueci_senha(request):
     """RF-23, RN-27 - a resposta não revela se o e-mail está cadastrado."""
     erro = None
@@ -281,7 +278,7 @@ def esqueci_senha(request):
         else:
             usuario = Usuario.objects.filter(email=email, is_active=True).first()
             if usuario:
-                solicitar_redefinicao(usuario, _ip(request))
+                solicitar_redefinicao(usuario, ip_do_cliente(request))
             # RN-27: a mesma resposta em todos os casos (cadastrado, não cadastrado ou dentro
             # do intervalo), para a tela não revelar quais e-mails existem no sistema.
             request.session["reset_email"] = email
@@ -294,6 +291,7 @@ def esqueci_senha(request):
     return render(request, "contas/esqueci_senha.html", {"erro": erro})
 
 
+@login_not_required
 def redefinir_senha(request):
     """RF-23, RN-25, RN-28 - redefinição por código, senha com o tamanho mínimo configurado."""
     email = request.session.get("reset_email")
@@ -304,7 +302,7 @@ def redefinir_senha(request):
     if request.method == "POST":
         erro = redefinir_senha_com_codigo(
             email, (request.POST.get("codigo") or "").strip(),
-            request.POST.get("nova1") or "", request.POST.get("nova2") or "", _ip(request))
+            request.POST.get("nova1") or "", request.POST.get("nova2") or "", ip_do_cliente(request))
         if erro is None:
             del request.session["reset_email"]
             messages.success(request, "Senha redefinida com sucesso. Faça login com a nova senha.")
@@ -329,7 +327,7 @@ def aceitar_termo(request):
         if request.POST.get("versao") != termo.versao:
             erro = "O termo foi atualizado enquanto você lia. Leia a versão atual para continuar."
         elif request.POST.get("aceito") == "on":
-            registrar_aceite(request.user, _ip(request))
+            registrar_aceite(request.user, ip_do_cliente(request))
             return redirect("core:inicio")
         else:
             erro = "É necessário marcar a caixa de aceite para continuar."
@@ -356,11 +354,8 @@ def meus_dados(request):
 COLABORADORES_POR_PAGINA = 10
 
 
-@login_required
+@rh_obrigatorio
 def rh_colaboradores(request):
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
-
     busca = (request.GET.get("busca") or "").strip()
     departamento_id = request.GET.get("departamento") or "TODOS"
     if not departamento_id.isdigit():   # valor inválido na URL vira "todos", sem erro 500
@@ -388,11 +383,9 @@ def rh_colaboradores(request):
     })
 
 
-@login_required
+@rh_obrigatorio
 def rh_remover_colaborador(request, usuario_id):
     """RF-26, RN-34, RN-36 - desligamento com pseudonimização."""
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
     if request.method != "POST":
         return redirect("core:rh_colaboradores")
 

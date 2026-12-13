@@ -81,6 +81,20 @@ def rotas_nomeadas(padroes=None, namespace=""):
     return nomes
 
 
+def rotas_liberadas_do_login(padroes=None, namespace=""):
+    """Rotas marcadas com @login_not_required, que o LoginRequiredMiddleware deixa passar."""
+    nomes = set()
+    for p in padroes if padroes is not None else get_resolver().url_patterns:
+        if isinstance(p, URLResolver):
+            if p.app_name == "admin":
+                continue
+            ns = f"{namespace}{p.namespace}:" if p.namespace else namespace
+            nomes |= rotas_liberadas_do_login(p.url_patterns, ns)
+        elif isinstance(p, URLPattern) and p.name and getattr(p.callback, "login_required", True) is False:
+            nomes.add(f"{namespace}{p.name}")
+    return nomes
+
+
 class CenarioSeguranca(TestCase):
     """RH, colaborador de Vendas e um curso publicado com aula, slide, prova e certificado."""
 
@@ -156,6 +170,13 @@ class AutenticacaoObrigatoriaTest(CenarioSeguranca):
         # Uma rota nova sem classificação faz este teste falhar até alguém decidir
         # se ela é pública ou exige login.
         self.assertEqual(rotas_nomeadas() - PUBLICAS - set(PROTEGIDAS) - API_SOMENTE_RH, set())
+
+    def test_login_e_exigido_por_padrao_e_so_as_telas_de_entrada_sao_liberadas(self):
+        # O LoginRequiredMiddleware protege toda tela, inclusive as que esquecerem o
+        # decorador. As liberadas são as de entrada e a API, que responde 403 em JSON
+        # pelas permissões do DRF (testada abaixo).
+        self.assertIn("django.contrib.auth.middleware.LoginRequiredMiddleware", settings.MIDDLEWARE)
+        self.assertEqual(rotas_liberadas_do_login(), PUBLICAS | API_SOMENTE_RH)
 
     def test_rotas_protegidas_redirecionam_anonimo_para_login(self):
         for rota in PROTEGIDAS:

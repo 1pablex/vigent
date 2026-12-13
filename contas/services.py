@@ -12,6 +12,8 @@ import string
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -26,6 +28,21 @@ from contas.models import (
     Usuario,
 )
 from core.correio import enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
+
+
+#RN-16 conta desativada, sem revelar quais e-mails existem
+def conta_desativada(email, senha):
+    """Diz se o login foi recusado por a conta estar desativada.
+
+    Só responde sim com a senha certa: com a senha errada a tela mostra a mensagem
+    genérica, e quem tenta adivinhar não descobre que o e-mail está cadastrado. A senha
+    é conferida também quando a conta não existe, para o tempo de resposta não revelar.
+    """
+    conta = Usuario.objects.filter(email=email).first()
+    if conta is None:
+        Usuario().set_password(senha)
+        return False
+    return conta.check_password(senha) and not conta.is_active
 
 
 #RN-22 trava contra força bruta
@@ -68,7 +85,9 @@ def validar_colaborador(post, editando=None):
     outras_contas = Usuario.objects.exclude(pk=editando.pk) if editando else Usuario.objects.all()
     if len(nome) < 3:
         return "Informe o nome completo.", None
-    if "@" not in email or "." not in email.split("@")[-1]:
+    try:
+        validate_email(email)
+    except ValidationError:
         return "Endereço de correio eletrônico inválido.", None
     if outras_contas.filter(email=email).exists():
         return "Já existe conta com este endereço.", None

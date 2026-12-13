@@ -71,7 +71,7 @@ class CadastroColaboradorIntegracaoTest(TestCase):
         resposta = self.client.post(reverse("contas:cadastrar"), self.dados)
 
         # Assert
-        self.assertRedirects(resposta, reverse("core:inicio"), fetch_redirect_response=False)
+        self.assertRedirects(resposta, reverse("treinamentos:inicio"), fetch_redirect_response=False)
         self.assertFalse(Usuario.objects.filter(email="carlos@nortex.com.br").exists())
         self.enviar_primeiro_acesso.assert_not_called()
 

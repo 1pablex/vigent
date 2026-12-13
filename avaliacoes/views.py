@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from avaliacoes.services import corrigir_prova, registrar_reacao, solicitar_reciclagem, tem_reacao, tentativas
 from certificacao.services import emitir_certificado
+from contas.decorators import rh_obrigatorio
 from contas.models import Usuario
 from treinamentos.models import Curso
 from treinamentos.services import curso_concluido, cursos_do_usuario
@@ -84,11 +85,9 @@ def prova(request, curso_id):
 
 
 # --- Painel do RH: reciclagem solicitada (rota em core/urls.py) ---
-@login_required
+@rh_obrigatorio
 def rh_solicitar_reciclagem(request, usuario_id, curso_id):
     """RF-11, RN-29 - reciclagem solicitada pelo RH, com aviso ao colaborador."""
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
     if request.method != "POST":
         return redirect("core:rh_conformidade")
 
