@@ -245,9 +245,9 @@ O comando `carregar_dados_cursos` cria quatro treinamentos, cada um com capa, au
 | Prevenção a fraude | Financeiro |
 | Recrutamento e seleção sem discriminação | Recursos Humanos |
 
-O conteúdo fica versionado em `core/dados/cursos/` (`cursos.json` e a pasta `imagens/`). As imagens passam pela mesma validação e regravação do upload pelo RH (RN-41) e são salvas pelo storage do Django, então em produção vão para o storage configurado. Rodar o comando de novo não duplica: curso que já existe é pulado.
+O conteúdo fica versionado em `treinamentos/dados/cursos/` (`cursos.json` e a pasta `imagens/`). As imagens passam pela mesma validação e regravação do upload pelo RH (RN-41) e são salvas pelo storage do Django, então em produção vão para o storage configurado. Rodar o comando de novo não duplica: curso que já existe é pulado.
 
-Para transformar cursos cadastrados pela tela do RH em carga de dados, exporte-os pelos ids (sem ids, exporta todos). O comando reescreve `core/dados/cursos/`:
+Para transformar cursos cadastrados pela tela do RH em carga de dados, exporte-os pelos ids (sem ids, exporta todos). O comando reescreve `treinamentos/dados/cursos/`:
 ```
 python manage.py exportar_cursos 5 6 7 8
 ```

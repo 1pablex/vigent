@@ -1,4 +1,4 @@
-"""Comando carregar_dados_cursos: recria os cursos versionados em core/dados/cursos."""
+"""Comando carregar_dados_cursos: recria os cursos versionados em treinamentos/dados/cursos."""
 import json
 import shutil
 import tempfile
@@ -8,7 +8,7 @@ from pathlib import Path
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from core.management.commands.carregar_dados_cursos import DADOS
+from treinamentos.management.commands.carregar_dados_cursos import DADOS
 from treinamentos.models import Curso, SlideAula
 
 ESPERADO = json.loads((DADOS / "cursos.json").read_text(encoding="utf-8"))["cursos"]

@@ -7,6 +7,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
@@ -25,10 +27,12 @@ from contas.services import (
     definir_senha_definitiva,
     enviar_codigo_login,
     erro_de_codigo,
+    motivo_para_nao_remover,
     pode_ser_editado,
     redefinir_senha_com_codigo,
     reenviar_codigo_login,
     registrar_aceite,
+    remover_colaborador,
     senha_minima,
     solicitar_redefinicao,
     validar_colaborador,
@@ -346,3 +350,58 @@ def meus_dados(request):
                .get(pk=request.user.pk))
     return render(request, "contas/meus_dados.html",
                   {"usuario": usuario, "aceite": request.user.ultimo_aceite})
+
+
+# --- Painel do RH: lista de colaboradores e desligamento (rotas em core/urls.py) ---
+COLABORADORES_POR_PAGINA = 10
+
+
+@login_required
+def rh_colaboradores(request):
+    if not request.user.e_rh:
+        return redirect("treinamentos:inicio")
+
+    busca = (request.GET.get("busca") or "").strip()
+    departamento_id = request.GET.get("departamento") or "TODOS"
+    if not departamento_id.isdigit():   # valor inválido na URL vira "todos", sem erro 500
+        departamento_id = "TODOS"
+
+    colaboradores = Usuario.objects.select_related("departamento").order_by("matricula")
+    if busca:
+        colaboradores = colaboradores.filter(
+            Q(matricula__icontains=busca) | Q(nome__icontains=busca) | Q(email__icontains=busca)
+        )
+    if departamento_id != "TODOS":
+        colaboradores = colaboradores.filter(departamento_id=departamento_id)
+
+    pagina = Paginator(colaboradores, COLABORADORES_POR_PAGINA).get_page(request.GET.get("pagina"))
+
+    return render(request, "contas/rh/colaboradores.html", {
+        "secao": "colaboradores",
+        "colaboradores": pagina,
+        "pagina": pagina,
+        "departamentos": Departamento.objects.all(),
+        "departamento_selecionado": departamento_id,
+        "busca": busca,
+        "total_ativos": Usuario.objects.filter(is_active=True).count(),
+        "total_desligados": Usuario.objects.filter(is_active=False).count(),
+    })
+
+
+@login_required
+def rh_remover_colaborador(request, usuario_id):
+    """RF-26, RN-34, RN-36 - desligamento com pseudonimização."""
+    if not request.user.e_rh:
+        return redirect("treinamentos:inicio")
+    if request.method != "POST":
+        return redirect("core:rh_colaboradores")
+
+    usuario = get_object_or_404(Usuario, pk=usuario_id)
+    erro = motivo_para_nao_remover(usuario, request.user)
+    if erro:
+        messages.error(request, erro)
+    elif usuario.is_active:
+        matricula = usuario.matricula
+        remover_colaborador(usuario, request.user)
+        messages.success(request, f"Matrícula {matricula} desligada e dados pseudonimizados.")
+    return redirect("core:rh_colaboradores")

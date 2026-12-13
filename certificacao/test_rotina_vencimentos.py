@@ -10,9 +10,9 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, tag
 
 from auditoria.models import LogSistema
-from core.management.commands.verificar_vencimentos import Command
+from certificacao.management.commands.verificar_vencimentos import Command
 
-MODULO = "core.management.commands.verificar_vencimentos"
+MODULO = "certificacao.management.commands.verificar_vencimentos"
 
 
 def certificado(dias):

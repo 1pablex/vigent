@@ -185,7 +185,7 @@ class ValidacaoDaEdicaoTest(CenarioEdicao):
         self.assertNotContains(resposta, "<b>Carlos</b>")
 
 
-@patch("core.management.commands.verificar_vencimentos.enviar_alerta_vencimento")
+@patch("certificacao.management.commands.verificar_vencimentos.enviar_alerta_vencimento")
 class AvisosDeVencimentoAposEdicaoTest(CenarioEdicao):
     """RF-12, RN-02 - o aviso de reciclagem segue o departamento atual e só vai para contas ativas."""
 

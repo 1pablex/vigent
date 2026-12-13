@@ -80,7 +80,7 @@ class ComandoRodarRotinasTest(TestCase):
 
     def test_falha_no_expurgo_avisa_falha_e_termina_com_erro(self):
         with patch("core.monitor.avisar") as avisar, \
-             patch("core.management.commands.expurgar_reidentificacoes.expurgar_reidentificacoes",
+             patch("contas.management.commands.expurgar_reidentificacoes.expurgar_reidentificacoes",
                    side_effect=RuntimeError("banco indisponível")):
             with self.assertRaises(CommandError):
                 self.rodar()
@@ -93,7 +93,7 @@ class ComandoRodarRotinasTest(TestCase):
 
     def test_erro_inesperado_numa_rotina_nao_impede_a_outra(self):
         with patch("core.monitor.avisar") as avisar, \
-             patch("core.management.commands.verificar_vencimentos.certificados_monitorados",
+             patch("certificacao.management.commands.verificar_vencimentos.certificados_monitorados",
                    side_effect=RuntimeError("falha inesperada")):
             with self.assertRaises(CommandError):
                 self.rodar()

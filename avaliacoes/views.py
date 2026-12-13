@@ -2,8 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from avaliacoes.services import corrigir_prova, registrar_reacao, tem_reacao, tentativas
+from avaliacoes.services import corrigir_prova, registrar_reacao, solicitar_reciclagem, tem_reacao, tentativas
 from certificacao.services import emitir_certificado
+from contas.models import Usuario
 from treinamentos.models import Curso
 from treinamentos.services import curso_concluido, cursos_do_usuario
 
@@ -80,3 +81,21 @@ def prova(request, curso_id):
         "tentativa": tentativas(request.user, curso) + 1,
         "marcadas": {},
     })
+
+
+# --- Painel do RH: reciclagem solicitada (rota em core/urls.py) ---
+@login_required
+def rh_solicitar_reciclagem(request, usuario_id, curso_id):
+    """RF-11, RN-29 - reciclagem solicitada pelo RH, com aviso ao colaborador."""
+    if not request.user.e_rh:
+        return redirect("treinamentos:inicio")
+    if request.method != "POST":
+        return redirect("core:rh_conformidade")
+
+    usuario = get_object_or_404(Usuario, pk=usuario_id)
+    curso = get_object_or_404(Curso, pk=curso_id)
+
+    solicitar_reciclagem(usuario, curso, request.user)
+    messages.success(request,
+        f"{usuario.nome} foi notificado por e-mail, e o treinamento em {curso.nome} foi reiniciado.")
+    return redirect("core:rh_conformidade")
