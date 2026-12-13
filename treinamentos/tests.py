@@ -58,7 +58,7 @@ class FluxoTreinamentoIntegracaoTest(TestCase):
         resposta = self.client.get(reverse("treinamentos:abrir", args=[999999]))
 
         # Assert
-        self.assertContains(resposta, "Not Found", status_code=404)
+        self.assertContains(resposta, "Página não encontrada", status_code=404)
         self.assertFalse(self.colaborador.presencas.exists())
 
     def test_deve_persistir_certificados_e_recuperar_o_mais_recente(self):
@@ -113,4 +113,4 @@ class ReciclagemRhIntegracaoTest(TestCase):
         resposta = self.client.post(reverse("core:rh_reciclagem", args=[999999, curso.id]))
 
         # Assert
-        self.assertContains(resposta, "Not Found", status_code=404)
+        self.assertContains(resposta, "Página não encontrada", status_code=404)

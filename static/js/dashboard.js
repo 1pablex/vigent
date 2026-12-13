@@ -90,40 +90,69 @@
     }));
   }
 
+  const FALHA = "Não foi possível carregar este indicador. Atualize a página para tentar de novo.";
+
+  // Mostra o erro só no card do indicador que falhou; os outros continuam valendo.
+  function falhou(alvo, erro) {
+    console.error("[Vigent dashboard]", erro);
+    const aviso = el("p", "dash-erro", FALHA);
+    aviso.setAttribute("role", "alert");
+    alvo.replaceChildren(aviso);
+  }
+
+  function desenharIndice(indice) {
+    META = indice.meta;
+    document.getElementById("dash-meta-pill").textContent = "Meta interna: " + META + "%";
+    document.getElementById("ind-percentual").textContent = indice.percentual + "%";
+    ["em_dia", "vencendo", "vencido", "pendente"].forEach(function (k) {
+      document.getElementById("ind-" + k).textContent = indice[k];
+    });
+    const status = document.getElementById("ind-status");
+    const acima = indice.total > 0 && indice.percentual >= META;
+    status.textContent = indice.total === 0 ? "Sem dados"
+                       : acima ? "✓ Dentro da meta" : "! Abaixo da meta";
+    status.classList.add(acima ? "ok" : "abaixo");
+    document.getElementById("ind-detalhe").textContent = indice.total
+      ? (indice.em_dia + indice.vencendo) + " de " + indice.total + " treinamentos em conformidade"
+      : "";
+  }
+
+  function desenharQualidade(qual) {
+    document.getElementById("qual-taxa_conclusao").textContent = qual.taxa_conclusao + "%";
+    document.getElementById("qual-nota_media_prova").textContent = qual.nota_media_prova;
+    document.getElementById("qual-media_reacao").textContent = qual.media_reacao;
+  }
+
+  // Cada indicador tem a sua busca, o seu desenho e o lugar onde o erro aparece.
+  // O índice vem primeiro porque traz a meta usada nas barras de conformidade.
+  const INDICADORES = [
+    { url: API.conformidade, alvo: "ind-detalhe", desenhar: desenharIndice },
+    { url: API.departamentos, alvo: "graf-departamentos", desenhar: function (d, alvo) {
+      desenharConformidade(alvo, d, "departamento"); } },
+    { url: API.cursos, alvo: "graf-cursos", desenhar: function (d, alvo) {
+      desenharConformidade(alvo, d, "curso"); } },
+    { url: API.vencimentos, alvo: "graf-vencimentos", desenhar: function (d, alvo) {
+      desenharVencimentos(alvo, d); } },
+    { url: API.reacao, alvo: "graf-reacao", desenhar: function (d, alvo) {
+      desenharReacao(alvo, d); } },
+    { url: API.qualidade, alvo: "qual-dados", desenhar: desenharQualidade },
+  ];
+
   async function carregar() {
-    try {
-      const [indice, deps, cursos, venc, reacao, qual] = await Promise.all([
-        buscar(API.conformidade), buscar(API.departamentos), buscar(API.cursos),
-        buscar(API.vencimentos), buscar(API.reacao), buscar(API.qualidade),
-      ]);
-
-      META = indice.meta;
-      document.getElementById("dash-meta-pill").textContent = "Meta interna: " + META + "%";
-      document.getElementById("ind-percentual").textContent = indice.percentual + "%";
-      ["em_dia", "vencendo", "vencido", "pendente"].forEach(function (k) {
-        document.getElementById("ind-" + k).textContent = indice[k];
-      });
-      const status = document.getElementById("ind-status");
-      const acima = indice.total > 0 && indice.percentual >= META;
-      status.textContent = indice.total === 0 ? "Sem dados"
-                         : acima ? "✓ Dentro da meta" : "! Abaixo da meta";
-      status.classList.add(acima ? "ok" : "abaixo");
-      document.getElementById("ind-detalhe").textContent = indice.total
-        ? (indice.em_dia + indice.vencendo) + " de " + indice.total + " treinamentos em conformidade"
-        : "";
-
-      desenharConformidade(document.getElementById("graf-departamentos"), deps, "departamento");
-      desenharConformidade(document.getElementById("graf-cursos"), cursos, "curso");
-      desenharVencimentos(document.getElementById("graf-vencimentos"), venc);
-      desenharReacao(document.getElementById("graf-reacao"), reacao);
-
-      document.getElementById("qual-taxa_conclusao").textContent = qual.taxa_conclusao + "%";
-      document.getElementById("qual-nota_media_prova").textContent = qual.nota_media_prova;
-      document.getElementById("qual-media_reacao").textContent = qual.media_reacao;
-    } catch (erro) {
-      console.error("[Vigent dashboard]", erro);
-      document.getElementById("dash-erro").classList.remove("hide");
-    }
+    // allSettled: a falha de um indicador não derruba os demais.
+    const resultados = await Promise.allSettled(INDICADORES.map(function (i) {
+      return buscar(i.url);
+    }));
+    resultados.forEach(function (resultado, n) {
+      const indicador = INDICADORES[n];
+      const alvo = document.getElementById(indicador.alvo);
+      try {
+        if (resultado.status !== "fulfilled") throw resultado.reason;
+        indicador.desenhar(resultado.value, alvo);
+      } catch (erro) {
+        falhou(alvo, erro);
+      }
+    });
   }
 
   carregar();
