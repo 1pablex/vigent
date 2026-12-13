@@ -11,8 +11,8 @@ from django.urls import reverse
 
 from avaliacoes.models import Alternativa, AvaliacaoReacao, Prova, Questao
 from certificacao.models import Certificado
+from certificacao.services import certificado_vigente
 from contas.models import Departamento
-from core import services
 from treinamentos.models import Aula, Curso, CursoDepartamento, ProgressoAula
 
 Usuario = get_user_model()
@@ -71,7 +71,7 @@ class FluxoTreinamentoIntegracaoTest(TestCase):
             data_emissao=date(2025, 2, 1), data_validade=date(2026, 2, 1))
 
         # Act
-        vigente = services.certificado_vigente(self.colaborador, self.curso)
+        vigente = certificado_vigente(self.colaborador, self.curso)
 
         # Assert
         self.assertEqual(vigente.pk, recente.pk)

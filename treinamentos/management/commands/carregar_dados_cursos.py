@@ -1,6 +1,6 @@
 """Popula o banco com os cursos de demonstração - cenário Nortex Soluções Ltda.
 
-O conteúdo vem de core/dados/cursos/ (cursos.json e imagens), gerado pelo comando
+O conteúdo vem de treinamentos/dados/cursos/ (cursos.json e imagens), gerado pelo comando
 exportar_cursos a partir dos cursos cadastrados pela tela do RH. As imagens passam
 pelo storage do Django: em produção vão para o storage configurado (Cloudinary).
 """

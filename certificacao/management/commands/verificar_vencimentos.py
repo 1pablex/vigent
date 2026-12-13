@@ -4,10 +4,11 @@ import time
 
 from django.core.management.base import BaseCommand
 
-from auditoria.models import ExecucaoRotina, LogSistema
+from auditoria.models import LogSistema
+from auditoria.services import registrar, registrar_execucao_rotina
 from certificacao.models import NotificacaoEnviada
+from certificacao.services import certificados_monitorados
 from core.correio import enviar_alerta_vencimento
-from core.services import certificados_monitorados, registrar
 
 MARCOS_DIAS = [30, 15, 7]
 
@@ -40,7 +41,7 @@ class Command(BaseCommand):
                           f"{cert.usuario.email} - {cert.curso.nome} - {exc}"[:500])
 
         duracao = time.monotonic() - inicio
-        ExecucaoRotina.objects.create(
+        registrar_execucao_rotina(
             rotina="verificar_vencimentos", duracao_seg=round(duracao, 2),
             avaliados=avaliados, notificados=notificados,
             ignorados=ignorados, sucesso=sucesso,

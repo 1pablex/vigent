@@ -14,9 +14,11 @@ from django.utils import timezone
 
 from auditoria.models import LogSistema
 from certificacao.models import Certificado
+from certificacao.services import situacao
 from contas.models import Departamento
-from core import services
+from contas.services import remover_colaborador
 from treinamentos.models import Curso, CursoDepartamento
+from treinamentos.services import cursos_do_usuario
 
 Usuario = get_user_model()
 
@@ -90,8 +92,8 @@ class EdicaoDeColaboradorTest(CenarioEdicao):
 
         self.assertContains(resposta, "passam a ser os do departamento TI")
         self.colaborador.refresh_from_db()
-        self.assertEqual(set(services.cursos_do_usuario(self.colaborador)), {self.chamados})  # RN-02
-        self.assertEqual(services.situacao(self.colaborador, self.chamados)[0], "EM DIA")
+        self.assertEqual(set(cursos_do_usuario(self.colaborador)), {self.chamados})  # RN-02
+        self.assertEqual(situacao(self.colaborador, self.chamados)[0], "EM DIA")
         self.assertIn("Departamento: Financeiro → TI", self.ultimo_log().detalhe)
 
     def test_mudar_o_perfil_fica_em_destaque_na_auditoria(self):
@@ -161,7 +163,7 @@ class ValidacaoDaEdicaoTest(CenarioEdicao):
         self.assertEqual((self.rh.nome, self.rh.grupo), ("Rita Souza", Usuario.Grupo.RH))
 
     def test_conta_desligada_nao_e_editada(self):
-        services.remover_colaborador(self.colaborador, self.rh)   # pseudonimiza (RN-34)
+        remover_colaborador(self.colaborador, self.rh)   # pseudonimiza (RN-34)
         self.colaborador.refresh_from_db()
         pseudonimo = self.colaborador.nome
 
@@ -183,7 +185,7 @@ class ValidacaoDaEdicaoTest(CenarioEdicao):
         self.assertNotContains(resposta, "<b>Carlos</b>")
 
 
-@patch("core.management.commands.verificar_vencimentos.enviar_alerta_vencimento")
+@patch("certificacao.management.commands.verificar_vencimentos.enviar_alerta_vencimento")
 class AvisosDeVencimentoAposEdicaoTest(CenarioEdicao):
     """RF-12, RN-02 - o aviso de reciclagem segue o departamento atual e só vai para contas ativas."""
 
@@ -214,6 +216,6 @@ class AvisosDeVencimentoAposEdicaoTest(CenarioEdicao):
         self.assertTrue(Certificado.objects.filter(pk=self.certificados[self.fraude].pk).exists())
 
     def test_conta_desligada_nao_recebe_aviso(self, enviar_mock):
-        services.remover_colaborador(self.colaborador, self.rh)
+        remover_colaborador(self.colaborador, self.rh)
         self.rodar_rotina()
         enviar_mock.assert_not_called()

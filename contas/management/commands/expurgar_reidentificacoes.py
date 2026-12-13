@@ -3,8 +3,9 @@ import time
 
 from django.core.management.base import BaseCommand
 
-from auditoria.models import ExecucaoRotina, LogSistema
-from core.services import expurgar_reidentificacoes, registrar
+from auditoria.models import LogSistema
+from auditoria.services import registrar, registrar_execucao_rotina
+from contas.services import expurgar_reidentificacoes
 
 
 class Command(BaseCommand):
@@ -21,7 +22,7 @@ class Command(BaseCommand):
             registrar(LogSistema.Nivel.ERRO, "Falha no expurgo de reidentificação", str(exc)[:500])
 
         # Na tabela de rotinas: avaliados = registros no cofre; ignorados = ainda dentro do prazo.
-        ExecucaoRotina.objects.create(
+        registrar_execucao_rotina(
             rotina="expurgar_reidentificacoes",
             duracao_seg=round(time.monotonic() - inicio, 2),
             avaliados=avaliados, notificados=0,

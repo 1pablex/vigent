@@ -10,8 +10,14 @@ from django.test import TestCase, override_settings
 
 from auditoria.models import EmailEnviado
 from contas.models import Departamento, Usuario
-from core import services
 from core.correio import enviar_notificacao_reciclagem
+from core.services import (
+    conformidade_por_departamento,
+    indice_conformidade,
+    kpis_conformidade,
+    matriz_conformidade,
+    vencimentos_por_faixa,
+)
 from treinamentos.models import Curso
 
 SEED = {"email__endswith": "@exemplo.invalid"}
@@ -39,26 +45,26 @@ class SeedDemonstracaoTest(TestCase):
 
     def test_cria_60_colaboradores_com_as_quatro_situacoes(self):
         self.assertEqual(Usuario.objects.filter(**SEED).count(), 60)
-        kpis = services.kpis_conformidade(services.matriz_conformidade())
+        kpis = kpis_conformidade(matriz_conformidade())
         for situacao in ("em_dia", "vencendo", "vencido", "pendente"):
             with self.subTest(situacao=situacao):
                 self.assertGreater(kpis[situacao], 0)
 
     def test_departamentos_tem_perfis_diferentes(self):
         por_dep = {d["departamento"]: d["percentual"] for d in
-                   services.conformidade_por_departamento(services.matriz_conformidade())}
+                   conformidade_por_departamento(matriz_conformidade())}
         self.assertGreaterEqual(por_dep["Vendas"], 90)     # acima da meta
         self.assertLess(por_dep["Sala Limpa"], 50)         # crítico
 
     def test_preenche_as_tres_faixas_de_vencimento(self):
-        faixas = services.vencimentos_por_faixa(services.matriz_conformidade())
+        faixas = vencimentos_por_faixa(matriz_conformidade())
         self.assertTrue(all(f["quantidade"] > 0 for f in faixas))
 
     def test_rodar_de_novo_recria_sem_duplicar_e_com_os_mesmos_numeros(self):
-        antes = services.indice_conformidade(services.matriz_conformidade())
+        antes = indice_conformidade(matriz_conformidade())
         rodar()
         self.assertEqual(Usuario.objects.filter(**SEED).count(), 60)
-        self.assertEqual(services.indice_conformidade(services.matriz_conformidade()), antes)
+        self.assertEqual(indice_conformidade(matriz_conformidade()), antes)
 
     def test_limpar_remove_so_a_seed(self):
         rodar("--limpar")

@@ -25,7 +25,7 @@ def codigo_errado(certo):
 class LimiteTentativasDoisFatoresTest(TestCase):
 
     def setUp(self):
-        self.enviar_codigo = patch("contas.views.enviar_codigo_verificacao").start()
+        self.enviar_codigo = patch("contas.services.enviar_codigo_verificacao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
             email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-correta-123",
@@ -126,7 +126,7 @@ class LimiteTentativasDoisFatoresTest(TestCase):
 class LimiteTentativasRedefinicaoSenhaTest(TestCase):
 
     def setUp(self):
-        self.enviar_codigo_redefinicao = patch("contas.views.enviar_codigo_redefinicao").start()
+        self.enviar_codigo_redefinicao = patch("contas.services.enviar_codigo_redefinicao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
             email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",

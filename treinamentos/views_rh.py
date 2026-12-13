@@ -7,8 +7,8 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from auditoria.models import LogSistema
+from auditoria.services import registrar
 from avaliacoes.models import Questao
-from core import services
 from treinamentos.forms import AulaForm, CursoForm, QuestaoForm, SlideForm
 from treinamentos.models import Aula, Curso, SlideAula
 
@@ -40,7 +40,7 @@ def novo(request):
     form = CursoForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         curso = form.save()
-        services.registrar(LogSistema.Nivel.INFO, "Curso cadastrado", curso.nome, request.user)
+        registrar(LogSistema.Nivel.INFO, "Curso cadastrado", curso.nome, request.user)
         messages.success(request, "Curso criado. Agora cadastre as aulas e as questões da prova.")
         return redirect("cursos_rh:editar", curso_id=curso.id)
     return render(request, "treinamentos/rh/curso_form.html", {"form": form, "curso": None})
@@ -52,7 +52,7 @@ def editar(request, curso_id):
     form = CursoForm(request.POST or None, request.FILES or None, instance=curso)
     if request.method == "POST" and form.is_valid():
         form.save()
-        services.registrar(LogSistema.Nivel.INFO, "Curso alterado", curso.nome, request.user)
+        registrar(LogSistema.Nivel.INFO, "Curso alterado", curso.nome, request.user)
         messages.success(request, "Dados do curso salvos.")
         return redirect("cursos_rh:editar", curso_id=curso.id)
 
@@ -69,7 +69,7 @@ def _salvar_aula(request, curso, aula):
     if request.method == "POST" and form.is_valid():
         nova = aula is None
         aula = form.save()
-        services.registrar(LogSistema.Nivel.INFO, "Aula salva",
+        registrar(LogSistema.Nivel.INFO, "Aula salva",
                            f"{curso.nome} - aula {aula.ordem}: {aula.titulo}", request.user)
         if nova:
             messages.success(request, f"Aula {aula.ordem} criada. Agora cadastre os slides.")
@@ -98,7 +98,7 @@ def aula_excluir(request, curso_id, aula_id):
     aula = get_object_or_404(Aula, pk=aula_id, curso_id=curso_id)
     if request.method == "POST":
         aula.delete()
-        services.registrar(LogSistema.Nivel.WARN, "Aula excluída",
+        registrar(LogSistema.Nivel.WARN, "Aula excluída",
                            f"{aula.curso.nome} - aula {aula.ordem}: {aula.titulo}", request.user)
         messages.success(request, f"Aula {aula.ordem} excluída.")
     return redirect("cursos_rh:editar", curso_id=curso_id)
@@ -109,7 +109,7 @@ def _salvar_slide(request, aula, slide):
     form = SlideForm(request.POST or None, request.FILES or None, instance=slide, aula=aula)
     if request.method == "POST" and form.is_valid():
         slide = form.save()
-        services.registrar(LogSistema.Nivel.INFO, "Slide salvo",
+        registrar(LogSistema.Nivel.INFO, "Slide salvo",
                            f"{curso.nome} - aula {aula.ordem} - slide {slide.ordem}: {slide.titulo}",
                            request.user)
         messages.success(request, f"Slide {slide.ordem} salvo.")
@@ -139,7 +139,7 @@ def slide_excluir(request, curso_id, aula_id, slide_id):
                               aula_id=aula_id, aula__curso_id=curso_id)
     if request.method == "POST":
         slide.delete()
-        services.registrar(LogSistema.Nivel.WARN, "Slide excluído",
+        registrar(LogSistema.Nivel.WARN, "Slide excluído",
                            f"{slide.aula.curso.nome} - aula {slide.aula.ordem} - "
                            f"slide {slide.ordem}: {slide.titulo}", request.user)
         messages.success(request, f"Slide {slide.ordem} excluído.")
@@ -151,7 +151,7 @@ def _salvar_questao(request, curso, questao):
                        questao=questao)
     if request.method == "POST" and form.is_valid():
         questao = form.save(curso)
-        services.registrar(LogSistema.Nivel.INFO, "Questão salva",
+        registrar(LogSistema.Nivel.INFO, "Questão salva",
                            f"{curso.nome} - questão {questao.ordem}", request.user)
         messages.success(request, f"Questão {questao.ordem} salva.")
         if "outra" in request.POST:
@@ -177,7 +177,7 @@ def questao_excluir(request, curso_id, questao_id):
     questao = get_object_or_404(Questao, pk=questao_id, prova__curso_id=curso_id)
     if request.method == "POST":
         questao.delete()
-        services.registrar(LogSistema.Nivel.WARN, "Questão excluída",
+        registrar(LogSistema.Nivel.WARN, "Questão excluída",
                            f"{questao.prova.curso.nome} - questão {questao.ordem}", request.user)
         messages.success(request, f"Questão {questao.ordem} excluída.")
     return redirect("cursos_rh:editar", curso_id=curso_id)

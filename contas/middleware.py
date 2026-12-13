@@ -7,7 +7,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 from auditoria.models import LogSistema
-from core.services import registrar
+from auditoria.services import registrar
 
 
 def _bloquear(request, destino, motivo):

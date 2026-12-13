@@ -5,10 +5,13 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from avaliacoes.models import Alternativa, AvaliacaoReacao, Prova, Questao, RespostaProva
+from avaliacoes.services import corrigir_prova, tem_reacao, tentativas
 from certificacao.models import Certificado
+from certificacao.services import emitir_certificado, situacao
 from contas.models import Departamento
-from core import services
+from contas.services import expurgar_reidentificacoes, remover_colaborador
 from treinamentos.models import AtribuicaoManual, Aula, Curso, CursoDepartamento, ProgressoAula
+from treinamentos.services import cursos_do_usuario, etapa_atual, registrar_presenca
 
 Usuario = get_user_model()
 
@@ -50,13 +53,13 @@ class ServicosTestCase(TestCase):
     #RN-02: visibilidade de cursos
     def test_rn02_curso_visivel_por_departamento(self):
         CursoDepartamento.objects.create(curso=self.curso, departamento=self.dep_vendas)
-        self.assertIn(self.curso, services.cursos_do_usuario(self.colaborador))
+        self.assertIn(self.curso, cursos_do_usuario(self.colaborador))
 
     def test_rn02_atribuicao_individual_desativada_nao_concede_curso(self):
         outro_curso = Curso.objects.create(nome="Só pra ele", categoria="X")
         AtribuicaoManual.objects.create(
             curso=outro_curso, usuario=self.colaborador, atribuido_por=self.rh)
-        self.assertNotIn(outro_curso, services.cursos_do_usuario(self.colaborador))
+        self.assertNotIn(outro_curso, cursos_do_usuario(self.colaborador))
 
     def test_rn02_troca_de_departamento_atualiza_cursos(self):
         CursoDepartamento.objects.create(curso=self.curso, departamento=self.dep_vendas)
@@ -66,12 +69,12 @@ class ServicosTestCase(TestCase):
         self.colaborador.departamento = self.dep_operacoes
         self.colaborador.save()
 
-        cursos = services.cursos_do_usuario(self.colaborador)
+        cursos = cursos_do_usuario(self.colaborador)
         self.assertIn(curso_operacoes, cursos)
         self.assertNotIn(self.curso, cursos)
 
     def test_rn02_curso_sem_vinculo_fica_invisivel(self):
-        self.assertNotIn(self.curso, services.cursos_do_usuario(self.colaborador))
+        self.assertNotIn(self.curso, cursos_do_usuario(self.colaborador))
 
     #RN-04: curso rascunho
     def test_rn04_curso_sem_prova_nao_publicado(self):
@@ -84,20 +87,20 @@ class ServicosTestCase(TestCase):
 
     #RN-05: presença única
     def test_rn05_presenca_registrada_uma_unica_vez(self):
-        _, criada1 = services.registrar_presenca(self.colaborador, self.curso)
-        _, criada2 = services.registrar_presenca(self.colaborador, self.curso)
+        _, criada1 = registrar_presenca(self.colaborador, self.curso)
+        _, criada2 = registrar_presenca(self.colaborador, self.curso)
         self.assertTrue(criada1)
         self.assertFalse(criada2)
         self.assertEqual(self.curso.presencas.filter(usuario=self.colaborador).count(), 1)
 
     #RN-06: progressão de etapas
     def test_rn23_etapa_1_enquanto_conteudo_incompleto(self):
-        self.assertEqual(services.etapa_atual(self.colaborador, self.curso), 1)
+        self.assertEqual(etapa_atual(self.colaborador, self.curso), 1)
 
     def test_rn23_etapa_2_apos_conteudo_completo(self):
         ProgressoAula.objects.create(usuario=self.colaborador, aula=self.aula1, concluida=True)
         ProgressoAula.objects.create(usuario=self.colaborador, aula=self.aula2, concluida=True)
-        self.assertEqual(services.etapa_atual(self.colaborador, self.curso), 2)
+        self.assertEqual(etapa_atual(self.colaborador, self.curso), 2)
 
     def test_rn23_etapa_3_apos_reacao_registrada(self):
         ProgressoAula.objects.create(usuario=self.colaborador, aula=self.aula1, concluida=True)
@@ -105,25 +108,25 @@ class ServicosTestCase(TestCase):
         AvaliacaoReacao.objects.create(
             usuario=self.colaborador, curso=self.curso,
             nota_didatica=9, nota_entendimento=9)
-        self.assertEqual(services.etapa_atual(self.colaborador, self.curso), 3)
+        self.assertEqual(etapa_atual(self.colaborador, self.curso), 3)
 
     #RN-08: certificado exige reação e nota mínima
     def test_rn08_certificado_recusa_sem_reacao(self):
         with self.assertRaises(ValueError):
-            services.emitir_certificado(self.colaborador, self.curso, nota=9)
+            emitir_certificado(self.colaborador, self.curso, nota=9)
 
     def test_rn08_certificado_recusa_nota_abaixo_da_minima(self):
         AvaliacaoReacao.objects.create(
             usuario=self.colaborador, curso=self.curso,
             nota_didatica=9, nota_entendimento=9)
         with self.assertRaises(ValueError):
-            services.emitir_certificado(self.colaborador, self.curso, nota=6)
+            emitir_certificado(self.colaborador, self.curso, nota=6)
 
     def test_rn08_e_rn21_certificado_emitido_com_dados_corretos(self):
         AvaliacaoReacao.objects.create(
             usuario=self.colaborador, curso=self.curso,
             nota_didatica=9, nota_entendimento=9)
-        cert = services.emitir_certificado(self.colaborador, self.curso, nota=9)
+        cert = emitir_certificado(self.colaborador, self.curso, nota=9)
         self.assertEqual(cert.versao_curso, self.curso.versao)
         self.assertEqual(
             cert.data_validade,
@@ -133,7 +136,7 @@ class ServicosTestCase(TestCase):
     def test_rn09_corrigir_prova_calcula_nota_e_grava_tentativa(self):
         marcadas = {str(self.questao1.id): str(self.alt1_certa.id),
                     str(self.questao2.id): str(self.alt2_certa.id)}
-        nota, aprovado, reciclou = services.corrigir_prova(
+        nota, aprovado, reciclou = corrigir_prova(
             self.colaborador, self.curso, marcadas)
         self.assertEqual(nota, 10)
         self.assertTrue(aprovado)
@@ -144,8 +147,8 @@ class ServicosTestCase(TestCase):
     def test_rn09_segunda_tentativa_incrementa_numero(self):
         marcadas_erradas = {str(self.questao1.id): str(self.alt1_errada.id),
                             str(self.questao2.id): str(self.alt2_errada.id)}
-        services.corrigir_prova(self.colaborador, self.curso, marcadas_erradas)
-        services.corrigir_prova(self.colaborador, self.curso, marcadas_erradas)
+        corrigir_prova(self.colaborador, self.curso, marcadas_erradas)
+        corrigir_prova(self.colaborador, self.curso, marcadas_erradas)
         ultima = RespostaProva.objects.filter(usuario=self.colaborador).latest("id")
         self.assertEqual(ultima.numero_tentativa, 2)
 
@@ -159,28 +162,28 @@ class ServicosTestCase(TestCase):
             nota_didatica=8, nota_entendimento=8)
 
         #curso.max_tentativas = 3 - as duas primeiras não devem reciclar
-        _, aprovado1, reciclou1 = services.corrigir_prova(
+        _, aprovado1, reciclou1 = corrigir_prova(
             self.colaborador, self.curso, marcadas_erradas)
-        _, aprovado2, reciclou2 = services.corrigir_prova(
+        _, aprovado2, reciclou2 = corrigir_prova(
             self.colaborador, self.curso, marcadas_erradas)
         self.assertFalse(reciclou1)
         self.assertFalse(reciclou2)
 
         #a terceira ainda errada, deve reciclar
-        _, aprovado3, reciclou3 = services.corrigir_prova(
+        _, aprovado3, reciclou3 = corrigir_prova(
             self.colaborador, self.curso, marcadas_erradas)
         self.assertFalse(aprovado3)
         self.assertTrue(reciclou3)
 
         #confirma que tudo foi zerado de verdade
-        self.assertEqual(services.tentativas(self.colaborador, self.curso), 0)
-        self.assertFalse(services.tem_reacao(self.colaborador, self.curso))
+        self.assertEqual(tentativas(self.colaborador, self.curso), 0)
+        self.assertFalse(tem_reacao(self.colaborador, self.curso))
         self.assertFalse(
             ProgressoAula.objects.filter(usuario=self.colaborador, aula__curso=self.curso).exists())
 
     #RN-13/RN-14: situação de conformidade
     def test_rn14_sem_certificado_situacao_pendente(self):
-        sit, cert = services.situacao(self.colaborador, self.curso)
+        sit, cert = situacao(self.colaborador, self.curso)
         self.assertEqual(sit, "PENDENTE")
         self.assertIsNone(cert)
 
@@ -188,8 +191,8 @@ class ServicosTestCase(TestCase):
         AvaliacaoReacao.objects.create(
             usuario=self.colaborador, curso=self.curso,
             nota_didatica=9, nota_entendimento=9)
-        cert = services.emitir_certificado(self.colaborador, self.curso, nota=9)
-        sit, _ = services.situacao(self.colaborador, self.curso)
+        cert = emitir_certificado(self.colaborador, self.curso, nota=9)
+        sit, _ = situacao(self.colaborador, self.curso)
         self.assertEqual(sit, "EM DIA")
         self.assertEqual(cert.situacao, "EM DIA")
 
@@ -276,18 +279,18 @@ class ExpurgoReidentificacaoTestCase(TestCase):
         self.colaborador = Usuario.objects.create_user(
             email="maria@nortex.com.br", nome="Maria Souza", password="123456",
         )
-        services.remover_colaborador(self.colaborador, self.rh)
+        remover_colaborador(self.colaborador, self.rh)
         from contas.models import Reidentificacao
         self.cofre = Reidentificacao.objects.get(usuario=self.colaborador)
 
     def test_dentro_do_prazo_mantem_no_cofre(self):
         dia_89 = self.cofre.data_desligamento + timedelta(days=89)
-        self.assertEqual(services.expurgar_reidentificacoes(hoje=dia_89), (1, 0))
+        self.assertEqual(expurgar_reidentificacoes(hoje=dia_89), (1, 0))
         self.assertTrue(type(self.cofre).objects.filter(pk=self.cofre.pk).exists())
 
     def test_no_dia_90_expurga_e_mantem_usuario_pseudonimizado(self):
         dia_90 = self.cofre.data_desligamento + timedelta(days=90)
-        self.assertEqual(services.expurgar_reidentificacoes(hoje=dia_90), (1, 1))
+        self.assertEqual(expurgar_reidentificacoes(hoje=dia_90), (1, 1))
         self.assertFalse(type(self.cofre).objects.filter(pk=self.cofre.pk).exists())
 
         self.colaborador.refresh_from_db()

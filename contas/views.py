@@ -1,27 +1,45 @@
-"""Autenticação, definição de senha e cadastro de colaboradores."""
-import math
-import secrets
-import string
-from datetime import timedelta
+"""Autenticação, definição de senha e cadastro de colaboradores.
 
+As regras ficam em contas/services.py; aqui ficam a requisição, a sessão, as mensagens
+da tela.
+"""
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.safestring import mark_safe
 
-from auditoria.models import LogSistema, RegistroAcesso
-from contas.models import CodigoVerificacao, Departamento, TermoUso, Usuario
+from auditoria.models import LogSistema
+from auditoria.services import registrar, registrar_acesso
+from contas.models import Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
+from contas.services import (
+    alterar_colaborador,
+    bloqueado_por_forca_bruta,
+    codigo_pendente,
+    confirmar_codigo,
+    criar_colaborador,
+    definir_senha_definitiva,
+    enviar_codigo_login,
+    erro_de_codigo,
+    motivo_para_nao_remover,
+    pode_ser_editado,
+    redefinir_senha_com_codigo,
+    reenviar_codigo_login,
+    registrar_aceite,
+    remover_colaborador,
+    senha_minima,
+    solicitar_redefinicao,
+    validar_colaborador,
+    valor_legivel,
+)
 from contas.sessao import marcar_sessao_ativa
-from contas.termos import formatar_termo, registrar_aceite
-from core.correio import enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
-from core.services import gerar_codigo_verificacao, registrar
+from contas.termos import formatar_termo
 
 
 def _ip(request):
@@ -48,74 +66,6 @@ def login_admin(request):
     return redirect(f"{reverse('contas:login')}?{urlencode({'next': destino})}")
 
 
-def senha_minima():
-    """RN-28 - tamanho mínimo da senha, configurável em VIGENT["SENHA_MINIMA"] (RNF-10)."""
-    return settings.VIGENT["SENHA_MINIMA"]
-
-
-def gerar_senha_provisoria(tamanho=10):
-    alfabeto = string.ascii_letters + string.digits
-    return "".join(secrets.choice(alfabeto) for _ in range(tamanho))
-
-def _bloqueado_por_forca_bruta(email, ip):
-    """
-    RN-22 - trava temporária contra força bruta.
-
-    Conta tentativas malsucedidas de login para o e-mail informado e para o IP de origem. Basta um dos
-    dois exceder o limite para bloquear temporariamente o acesso. O bloqueio é registrado no log de auditoria.
-    """
-    desde = timezone.now() - timezone.timedelta(
-        minutes=settings.VIGENT["JANELA_BLOQUEIO_LOGIN_MIN"])
-    limite = settings.VIGENT["MAX_TENTATIVAS_LOGIN"]
-    negados = RegistroAcesso.objects.filter(
-        data_hora__gte=desde, resultado__in=["Negado", "Conta desativada"])
-
-    por_email = negados.filter(identificacao=email).count() if email else 0
-    por_ip = negados.filter(ip=ip).count() if ip else 0
-    return por_email >= limite or por_ip >= limite
-
-
-def _espera_para_reenviar(usuario):
-    """
-    Minutos que faltam para o usuário poder pedir outro código (0 = pode pedir).
-    Vale para o 2FA e para a redefinição de senha, que usam a mesma tabela de códigos.
-
-    Sem esse intervalo, cada pedido disparava um e-mail novo
-    (inundação da caixa do colaborador e gasto da cota do Brevo) e liberava mais
-    tentativas de adivinhar o código.
-    """
-    ultimo = (CodigoVerificacao.objects.filter(usuario=usuario)
-              .order_by("-data_geracao").values_list("data_geracao", flat=True).first())
-    if ultimo is None:
-        return 0
-    intervalo = timedelta(minutes=settings.VIGENT["INTERVALO_REENVIO_CODIGO_MIN"])
-    restante = ultimo + intervalo - timezone.now()
-    return math.ceil(restante.total_seconds() / 60) if restante.total_seconds() > 0 else 0
-
-
-def _erro_de_codigo(pendente, usuario, ip, como_pedir_outro):
-    """
-    Conta o erro no código pendente e devolve a mensagem para a tela.
-
-    Ao atingir MAX_TENTATIVAS_CODIGO o código é invalidado: nem o valor certo é aceito
-    depois disso, e o usuário precisa solicitar um novo código.
-    """
-    if pendente is None or pendente.utilizado or timezone.now() >= pendente.data_expiracao:
-        return "Código inválido ou expirado."
-
-    limite = settings.VIGENT["MAX_TENTATIVAS_CODIGO"]
-    bloqueio = f"Código bloqueado após {limite} tentativas incorretas. {como_pedir_outro}"
-    if pendente.bloqueado:
-        return bloqueio
-
-    pendente.registrar_erro()
-    if pendente.bloqueado:
-        registrar(LogSistema.Nivel.WARN, "Código de verificação bloqueado",
-                  f"{limite} tentativas incorretas para {usuario.email}", usuario, ip)
-        return bloqueio
-    return f"Código incorreto. Tentativas restantes: {limite - pendente.tentativas_erradas}."
-
-
 def tela_login(request):
     if request.user.is_authenticated:
         return redirect("core:inicio")
@@ -126,10 +76,10 @@ def tela_login(request):
         senha = request.POST.get("senha") or ""
         ip = _ip(request)
 
-        if _bloqueado_por_forca_bruta(email, ip):
+        if bloqueado_por_forca_bruta(email, ip):
             erro = ("Muitas tentativas de acesso em pouco tempo. Aguarde alguns "
                     "minutos antes de tentar novamente.")
-            RegistroAcesso.objects.create(
+            registrar_acesso(
                 identificacao=email or "-", evento="Bloqueio por força bruta",
                 grupo="-", ip=ip, resultado="Bloqueado temporariamente")
             registrar(LogSistema.Nivel.WARN, "Login bloqueado",
@@ -143,19 +93,19 @@ def tela_login(request):
             existente = Usuario.objects.filter(email=email).first()
             if existente and not existente.is_active:
                 erro = "Conta desativada. Procure o setor de RH."   # RN-16
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=email, evento="Tentativa de login",
                     grupo="-", ip=ip, resultado="Conta desativada")
                 registrar(LogSistema.Nivel.WARN, "Login recusado",
                           f"Conta desativada - {email}")
             else:
                 erro = "E-mail ou senha inválidos."
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=email or "-", evento="Credencial inválida",
                     grupo="-", ip=ip, resultado="Negado")
         elif usuario.senha_provisoria:   # RN-26 - 2FA dispensado no primeiro acesso
             login(request, usuario)
-            RegistroAcesso.objects.create(
+            registrar_acesso(
                 identificacao=usuario.email, evento="Login realizado",
                 grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
             registrar(LogSistema.Nivel.INFO, "Login realizado (senha provisória)",
@@ -163,8 +113,7 @@ def tela_login(request):
                       f"2FA dispensado no primeiro acesso", usuario, ip)
             return redirect("contas:definir_senha")
         else:
-            _, codigo = gerar_codigo_verificacao(usuario)
-            enviar_codigo_verificacao(usuario, codigo)
+            enviar_codigo_login(usuario, ip)
             request.session["pre_2fa_usuario_id"] = usuario.id
             # para onde voltar depois do código (ex.: o Django Admin); só destino interno
             destino = _destino_seguro(request, request.GET.get("next"))
@@ -172,8 +121,6 @@ def tela_login(request):
                 request.session["destino_pos_login"] = destino
             else:
                 request.session.pop("destino_pos_login", None)
-            registrar(LogSistema.Nivel.INFO, "Código de verificação enviado",
-                      f"Senha correta para {usuario.email}; aguardando segundo fator", ip=ip)
             return redirect("contas:verificar_codigo")
 
     return render(request, "contas/login.html", {"erro": erro})
@@ -200,22 +147,11 @@ def definir_senha(request):
 
     erro = None
     if request.method == "POST":
-        nova = request.POST.get("nova1") or ""
-        repetida = request.POST.get("nova2") or ""
-        if len(nova) < senha_minima():
-            erro = f"A senha deve ter ao menos {senha_minima()} caracteres."
-        elif nova != repetida:
-            erro = "As senhas não coincidem."
-        elif request.user.check_password(nova):
-            erro = "A nova senha deve ser diferente da provisória."
-        else:
-            request.user.set_password(nova)
-            request.user.senha_provisoria = False
-            request.user.save()
+        erro = definir_senha_definitiva(request.user, request.POST.get("nova1") or "",
+                                        request.POST.get("nova2") or "")
+        if erro is None:
             update_session_auth_hash(request, request.user)
             marcar_sessao_ativa(request, request.user)   # a chave da sessão mudou acima
-            registrar(LogSistema.Nivel.INFO, "Senha alterada",
-                      "Troca obrigatória concluída", request.user)
             messages.success(request, "Senha definida com sucesso.")
             return redirect("core:inicio")
 
@@ -229,20 +165,13 @@ def cadastrar_colaborador(request):
 
     erro = None
     if request.method == "POST":
-        erro, dados = _validar_colaborador(request.POST)
+        erro, dados = validar_colaborador(request.POST)
         if not erro:
-            nome, email, grupo = dados["nome"], dados["email"], dados["grupo"]
-            senha = gerar_senha_provisoria()
-            novo = Usuario.objects.create_user(
-                password=senha, senha_provisoria=True, **dados)
-            enviar_primeiro_acesso(novo, senha)     # RN-19
-            registrar(LogSistema.Nivel.INFO, "Colaborador cadastrado",
-                      f"Matrícula {novo.matricula} - {nome} · {email} · grupo {grupo} · "
-                      f"credenciais enviadas ao titular", request.user)
+            novo = criar_colaborador(dados, request.user)
             messages.success(
                 request,
                 f"Matrícula {novo.matricula} atribuída. "
-                f"As credenciais foram enviadas para {email}.")
+                f"As credenciais foram enviadas para {dados['email']}.")
             return redirect("core:rh_colaboradores")
 
     return render(request, "contas/cadastrar.html", {
@@ -251,48 +180,6 @@ def cadastrar_colaborador(request):
         "grupos": Usuario.Grupo.choices,
         "valores": request.POST,
     })
-
-
-def _validar_colaborador(post, editando=None):
-    """RN-17, RN-42 - regras comuns ao cadastro e à edição.
-
-    Devolve (erro, dados). Na edição, o e-mail do próprio colaborador não conta como
-    duplicado. Sem erro, dados traz os campos prontos para gravar no Usuario.
-    """
-    nome = (post.get("nome") or "").strip()
-    email = (post.get("email") or "").strip().lower()
-    cargo = (post.get("cargo") or "").strip()
-    dep_id = post.get("departamento") or ""
-    grupo = post.get("grupo") or Usuario.Grupo.COLABORADOR
-
-    outras_contas = Usuario.objects.exclude(pk=editando.pk) if editando else Usuario.objects.all()
-    if len(nome) < 3:
-        return "Informe o nome completo.", None
-    if "@" not in email or "." not in email.split("@")[-1]:
-        return "Endereço de correio eletrônico inválido.", None
-    if outras_contas.filter(email=email).exists():
-        return "Já existe conta com este endereço.", None
-    if not cargo:
-        return "Informe o cargo.", None
-    if dep_id and not (dep_id.isdigit() and Departamento.objects.filter(pk=dep_id).exists()):
-        return "Selecione um departamento válido.", None
-    if grupo not in Usuario.Grupo.values:
-        return "Selecione um grupo válido.", None
-    return None, {"nome": nome, "email": email, "cargo": cargo,
-                  "departamento_id": int(dep_id) if dep_id else None, "grupo": grupo}
-
-
-# campo do Usuario -> rótulo usado na trilha de auditoria
-CAMPOS_EDITAVEIS = {"nome": "Nome", "email": "E-mail", "cargo": "Cargo",
-                    "departamento_id": "Departamento", "grupo": "Perfil"}
-
-
-def _valor_legivel(usuario, campo):
-    if campo == "departamento_id":
-        return usuario.departamento.nome if usuario.departamento else "Nenhum"
-    if campo == "grupo":
-        return usuario.get_grupo_display()
-    return getattr(usuario, campo) or "-"
 
 
 @login_required
@@ -307,41 +194,25 @@ def editar_colaborador(request, usuario_id):
         return redirect("core:inicio")
 
     colaborador = get_object_or_404(Usuario.objects.select_related("departamento"), pk=usuario_id)
-    if not colaborador.is_active or colaborador.pseudonimizado:
+    if not pode_ser_editado(colaborador):
         messages.error(request, "Conta desligada não pode ser editada.")
         return redirect("core:rh_colaboradores")
     propria_conta = colaborador.pk == request.user.pk
 
     erro = None
     if request.method == "POST":
-        erro, dados = _validar_colaborador(request.POST, editando=colaborador)
-        if not erro and propria_conta and dados["grupo"] != colaborador.grupo:
-            erro = "Você não pode alterar o seu próprio perfil de acesso."
+        erro, dados = validar_colaborador(request.POST, editando=colaborador)
         if not erro:
-            alterados = [campo for campo in CAMPOS_EDITAVEIS
-                         if dados[campo] != getattr(colaborador, campo)]
+            erro, alterados = alterar_colaborador(colaborador, dados, request.user)
+        if not erro:
             if not alterados:
                 messages.info(request, "Nenhuma alteração para salvar.")
                 return redirect("core:rh_colaboradores")
 
-            antes = {campo: _valor_legivel(colaborador, campo) for campo in alterados}
-            for campo in alterados:
-                setattr(colaborador, campo, dados[campo])
-            colaborador.save(update_fields=[c.removesuffix("_id") for c in alterados])
-            colaborador.refresh_from_db(fields=["departamento"])
-
-            mudancas = " · ".join(
-                f"{CAMPOS_EDITAVEIS[c]}: {antes[c]} → {_valor_legivel(colaborador, c)}"
-                for c in alterados)
-            # mudar o perfil altera permissões: fica em destaque na auditoria
-            nivel = LogSistema.Nivel.WARN if "grupo" in alterados else LogSistema.Nivel.INFO
-            registrar(nivel, "Colaborador alterado",
-                      f"Matrícula {colaborador.matricula} · {mudancas}", request.user)
-
             aviso = f"Dados da matrícula {colaborador.matricula} atualizados."
             if "departamento_id" in alterados:
                 aviso += (" Os treinamentos exigidos passam a ser os do departamento "
-                          f"{_valor_legivel(colaborador, 'departamento_id')}.")
+                          f"{valor_legivel(colaborador, 'departamento_id')}.")
             messages.success(request, aviso)
             return redirect("core:rh_colaboradores")
         valores = request.POST
@@ -371,31 +242,21 @@ def verificar_codigo(request):
     erro = None
     if request.method == "POST":
         if "reenviar" in request.POST:
-            with transaction.atomic():
-                # trava a linha do usuário: dois cliques simultâneos não geram dois códigos
-                Usuario.objects.select_for_update().get(pk=usuario.pk)
-                espera = _espera_para_reenviar(usuario)
-                if not espera:
-                    _, codigo = gerar_codigo_verificacao(usuario)
+            espera = reenviar_codigo_login(usuario)
             if espera:
                 erro = (f"Aguarde {espera} minuto{'s' if espera > 1 else ''} "
                         f"para pedir um novo código.")
             else:
-                enviar_codigo_verificacao(usuario, codigo)
                 messages.success(request, "Um novo código foi enviado.")
         else:
             digitado = (request.POST.get("codigo") or "").strip()
-            pendente = (CodigoVerificacao.objects
-                        .filter(usuario=usuario, utilizado=False)
-                        .order_by("-data_geracao").first())
-            if pendente and pendente.valido and pendente.confere(digitado):
-                pendente.utilizado = True
-                pendente.save()
+            pendente = codigo_pendente(usuario)
+            if confirmar_codigo(pendente, digitado):
                 del request.session["pre_2fa_usuario_id"]
                 destino = request.session.pop("destino_pos_login", None)
                 login(request, usuario)
                 ip = _ip(request)
-                RegistroAcesso.objects.create(
+                registrar_acesso(
                     identificacao=usuario.email, evento="Login realizado",
                     grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
                 registrar(LogSistema.Nivel.INFO, "Login realizado",
@@ -405,8 +266,8 @@ def verificar_codigo(request):
                     return redirect("contas:definir_senha")
                 return redirect(destino or "core:inicio")
             else:
-                erro = _erro_de_codigo(pendente, usuario, _ip(request),
-                                       'Clique em "Reenviar código" para receber outro.')
+                erro = erro_de_codigo(pendente, usuario, _ip(request),
+                                      'Clique em "Reenviar código" para receber outro.')
 
     return render(request, "contas/verificar_codigo.html", {"erro": erro, "email": usuario.email})
 
@@ -420,19 +281,7 @@ def esqueci_senha(request):
         else:
             usuario = Usuario.objects.filter(email=email, is_active=True).first()
             if usuario:
-                codigo = None
-                with transaction.atomic():
-                    # trava a linha do usuário: dois envios simultâneos não geram dois códigos
-                    Usuario.objects.select_for_update().get(pk=usuario.pk)
-                    if not _espera_para_reenviar(usuario):
-                        _, codigo = gerar_codigo_verificacao(usuario)
-                if codigo:
-                    enviar_codigo_redefinicao(usuario, codigo)
-                    registrar(LogSistema.Nivel.INFO, "Código de redefinição enviado",
-                              f"Solicitação de redefinição para {email}", ip=_ip(request))
-                else:
-                    registrar(LogSistema.Nivel.WARN, "Código de redefinição não enviado",
-                              f"Novo pedido para {email} antes do intervalo mínimo", ip=_ip(request))
+                solicitar_redefinicao(usuario, _ip(request))
             # RN-27: a mesma resposta em todos os casos (cadastrado, não cadastrado ou dentro
             # do intervalo), para a tela não revelar quais e-mails existem no sistema.
             request.session["reset_email"] = email
@@ -453,33 +302,11 @@ def redefinir_senha(request):
 
     erro = None
     if request.method == "POST":
-        codigo_digitado = (request.POST.get("codigo") or "").strip()
-        nova = request.POST.get("nova1") or ""
-        repetida = request.POST.get("nova2") or ""
-
-        usuario = Usuario.objects.filter(email=email, is_active=True).first()
-        pendente = None
-        if usuario:
-            pendente = (CodigoVerificacao.objects
-                        .filter(usuario=usuario, utilizado=False)
-                        .order_by("-data_geracao").first())
-
-        if len(nova) < senha_minima():
-            erro = f"A senha deve ter ao menos {senha_minima()} caracteres."
-        elif nova != repetida:
-            erro = "As senhas não coincidem."
-        elif not usuario or not pendente or not pendente.valido or not pendente.confere(codigo_digitado):
-            erro = _erro_de_codigo(pendente, usuario, _ip(request),
-                                   'Clique em "Pedir um novo código" para receber outro.')
-        else:
-            pendente.utilizado = True
-            pendente.save()
-            usuario.set_password(nova)
-            usuario.senha_provisoria = False
-            usuario.save()
+        erro = redefinir_senha_com_codigo(
+            email, (request.POST.get("codigo") or "").strip(),
+            request.POST.get("nova1") or "", request.POST.get("nova2") or "", _ip(request))
+        if erro is None:
             del request.session["reset_email"]
-            registrar(LogSistema.Nivel.INFO, "Senha redefinida",
-                      "Redefinição via 'esqueci minha senha' concluída", usuario)
             messages.success(request, "Senha redefinida com sucesso. Faça login com a nova senha.")
             return redirect("contas:login")
 
@@ -523,3 +350,58 @@ def meus_dados(request):
                .get(pk=request.user.pk))
     return render(request, "contas/meus_dados.html",
                   {"usuario": usuario, "aceite": request.user.ultimo_aceite})
+
+
+# --- Painel do RH: lista de colaboradores e desligamento (rotas em core/urls.py) ---
+COLABORADORES_POR_PAGINA = 10
+
+
+@login_required
+def rh_colaboradores(request):
+    if not request.user.e_rh:
+        return redirect("treinamentos:inicio")
+
+    busca = (request.GET.get("busca") or "").strip()
+    departamento_id = request.GET.get("departamento") or "TODOS"
+    if not departamento_id.isdigit():   # valor inválido na URL vira "todos", sem erro 500
+        departamento_id = "TODOS"
+
+    colaboradores = Usuario.objects.select_related("departamento").order_by("matricula")
+    if busca:
+        colaboradores = colaboradores.filter(
+            Q(matricula__icontains=busca) | Q(nome__icontains=busca) | Q(email__icontains=busca)
+        )
+    if departamento_id != "TODOS":
+        colaboradores = colaboradores.filter(departamento_id=departamento_id)
+
+    pagina = Paginator(colaboradores, COLABORADORES_POR_PAGINA).get_page(request.GET.get("pagina"))
+
+    return render(request, "contas/rh/colaboradores.html", {
+        "secao": "colaboradores",
+        "colaboradores": pagina,
+        "pagina": pagina,
+        "departamentos": Departamento.objects.all(),
+        "departamento_selecionado": departamento_id,
+        "busca": busca,
+        "total_ativos": Usuario.objects.filter(is_active=True).count(),
+        "total_desligados": Usuario.objects.filter(is_active=False).count(),
+    })
+
+
+@login_required
+def rh_remover_colaborador(request, usuario_id):
+    """RF-26, RN-34, RN-36 - desligamento com pseudonimização."""
+    if not request.user.e_rh:
+        return redirect("treinamentos:inicio")
+    if request.method != "POST":
+        return redirect("core:rh_colaboradores")
+
+    usuario = get_object_or_404(Usuario, pk=usuario_id)
+    erro = motivo_para_nao_remover(usuario, request.user)
+    if erro:
+        messages.error(request, erro)
+    elif usuario.is_active:
+        matricula = usuario.matricula
+        remover_colaborador(usuario, request.user)
+        messages.success(request, f"Matrícula {matricula} desligada e dados pseudonimizados.")
+    return redirect("core:rh_colaboradores")

@@ -18,7 +18,7 @@ Usuario = get_user_model()
 class CadastroColaboradorIntegracaoTest(TestCase):
 
     def setUp(self):
-        self.enviar_primeiro_acesso = patch("contas.views.enviar_primeiro_acesso").start()
+        self.enviar_primeiro_acesso = patch("contas.services.enviar_primeiro_acesso").start()
         self.addCleanup(patch.stopall)
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.rh = Usuario.objects.create_user(

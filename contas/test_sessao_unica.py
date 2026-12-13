@@ -88,7 +88,7 @@ class SessaoUnicaTest(TestCase):
         self.pc_fabrica.force_login(self.usuario)
 
         # Act: login real no notebook, com senha e código
-        with patch("contas.views.enviar_codigo_verificacao") as enviar:
+        with patch("contas.services.enviar_codigo_verificacao") as enviar:
             self.notebook.post(reverse("contas:login"),
                                {"email": "ana@nortex.com.br", "senha": "senha-123"})
         codigo = enviar.call_args.args[1]

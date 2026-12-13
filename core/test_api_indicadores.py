@@ -14,9 +14,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from avaliacoes.models import Alternativa, AvaliacaoReacao, Prova, Questao
+from avaliacoes.services import reciclar, tem_reacao
 from certificacao.models import Certificado
 from contas.models import Departamento
-from core import services
+from core.services import matriz_conformidade
 from core.test_seguranca_endpoints import API_SOMENTE_RH
 from treinamentos.models import Aula, Curso, CursoDepartamento, ProgressoAula
 
@@ -169,16 +170,16 @@ class ContratoDosIndicadoresTest(CenarioIndicadores):
     def test_matriz_usa_numero_fixo_de_consultas(self):
         # Antes da otimização eram várias consultas por par colaborador × curso.
         with self.assertNumQueries(4):
-            services.matriz_conformidade()
+            matriz_conformidade()
 
 
 class ReacaoHistoricaTest(CenarioIndicadores):
     """RN-30: a reciclagem arquiva a reação, sem tirá-la do indicador."""
 
     def test_reciclagem_mantem_reacao_no_indicador_e_exige_nova_resposta(self):
-        services.reciclar(self.ana, self.lgpd)
+        reciclar(self.ana, self.lgpd)
 
-        self.assertFalse(services.tem_reacao(self.ana, self.lgpd))
+        self.assertFalse(tem_reacao(self.ana, self.lgpd))
         self.client.force_login(self.rh)
         self.assertEqual(self.get("api:reacao").json()[0]["respostas"], 2)
 
@@ -186,19 +187,19 @@ class ReacaoHistoricaTest(CenarioIndicadores):
         # Se arquivar a reação falhar, o progresso já apagado precisa voltar.
         ProgressoAula.objects.create(usuario=self.ana, aula=self.lgpd.aulas.first(),
                                      concluida=True)
-        with patch("core.services.AvaliacaoReacao.objects.filter",
+        with patch("avaliacoes.services.AvaliacaoReacao.objects.filter",
                    side_effect=DatabaseError("falha simulada")):
             with self.assertRaises(DatabaseError):
-                services.reciclar(self.ana, self.lgpd)
+                reciclar(self.ana, self.lgpd)
 
         self.assertTrue(ProgressoAula.objects.filter(usuario=self.ana).exists())
 
     def test_nova_reacao_do_novo_ciclo_soma_ao_historico(self):
-        services.reciclar(self.ana, self.lgpd)
+        reciclar(self.ana, self.lgpd)
         AvaliacaoReacao.objects.create(usuario=self.ana, curso=self.lgpd,
                                        nota_didatica=9, nota_entendimento=9)
 
-        self.assertTrue(services.tem_reacao(self.ana, self.lgpd))
+        self.assertTrue(tem_reacao(self.ana, self.lgpd))
         self.client.force_login(self.rh)
         self.assertEqual(self.get("api:reacao").json()[0]["respostas"], 3)
 

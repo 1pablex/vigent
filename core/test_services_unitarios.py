@@ -1,4 +1,4 @@
-"""Testes unitários das regras de negócio de core/services.py.
+"""Testes unitários das regras de negócio de core/services.py e certificacao/services.py.
 
 Rodam em SimpleTestCase (sem banco): as dependências de persistência e de log
 são substituídas por mocks, e os dados de entrada são objetos em memória.
@@ -10,17 +10,24 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, tag
 
-from core import services
+from certificacao.services import emitir_certificado
+from core.services import (
+    conformidade_por_curso,
+    conformidade_por_departamento,
+    indice_conformidade,
+    kpis_conformidade,
+    vencimentos_por_faixa,
+)
 from treinamentos.models import Curso
 
 HOJE = date(2026, 10, 9)
 
 
 @tag("unitario")
-@patch("core.services.registrar")
-@patch("core.services.timezone.localdate", return_value=HOJE)
-@patch("core.services.Certificado")
-@patch("core.services.tem_reacao", return_value=True)
+@patch("certificacao.services.registrar")
+@patch("certificacao.services.timezone.localdate", return_value=HOJE)
+@patch("certificacao.services.Certificado")
+@patch("certificacao.services.tem_reacao", return_value=True)
 class EmitirCertificadoTest(SimpleTestCase):
     """RN-08 (reação + nota mínima) e RN-32 (versão do curso gravada no certificado)."""
 
@@ -38,7 +45,7 @@ class EmitirCertificadoTest(SimpleTestCase):
         self._create_devolve_os_dados(certificado_mock)
 
         # Act
-        cert = services.emitir_certificado(self.usuario, self.curso, nota=9)
+        cert = emitir_certificado(self.usuario, self.curso, nota=9)
 
         # Assert
         certificado_mock.objects.create.assert_called_once_with(
@@ -55,7 +62,7 @@ class EmitirCertificadoTest(SimpleTestCase):
 
         # Act / Assert
         with self.assertRaisesMessage(ValueError, "exige avaliação de reação registrada"):
-            services.emitir_certificado(self.usuario, self.curso, nota=10)
+            emitir_certificado(self.usuario, self.curso, nota=10)
         certificado_mock.objects.create.assert_not_called()
         registrar_mock.assert_not_called()
 
@@ -63,7 +70,7 @@ class EmitirCertificadoTest(SimpleTestCase):
             self, _tem_reacao, certificado_mock, _hoje, _registrar):
         # Act / Assert
         with self.assertRaisesMessage(ValueError, "Nota inferior à mínima exigida"):
-            services.emitir_certificado(self.usuario, self.curso, nota=Decimal("6.9"))
+            emitir_certificado(self.usuario, self.curso, nota=Decimal("6.9"))
         certificado_mock.objects.create.assert_not_called()
 
     def test_deve_emitir_certificado_quando_nota_igual_a_minima(
@@ -72,7 +79,7 @@ class EmitirCertificadoTest(SimpleTestCase):
         self._create_devolve_os_dados(certificado_mock)
 
         # Act
-        cert = services.emitir_certificado(self.usuario, self.curso, nota=Decimal("7.0"))
+        cert = emitir_certificado(self.usuario, self.curso, nota=Decimal("7.0"))
 
         # Assert
         self.assertEqual(cert.nota_prova, Decimal("7.0"))
@@ -97,7 +104,7 @@ class ConformidadePorDepartamentoTest(SimpleTestCase):
                   + linhas_do_departamento("Operações", total=4, em_dia=1))
 
         # Act
-        resultado = services.conformidade_por_departamento(linhas)
+        resultado = conformidade_por_departamento(linhas)
 
         # Assert
         self.assertEqual(resultado, [
@@ -112,7 +119,7 @@ class ConformidadePorDepartamentoTest(SimpleTestCase):
         linhas = linhas_do_departamento(None, total=2, em_dia=1)
 
         # Act
-        resultado = services.conformidade_por_departamento(linhas)
+        resultado = conformidade_por_departamento(linhas)
 
         # Assert
         self.assertEqual(len(resultado), 1)
@@ -132,7 +139,7 @@ class ConformidadePorDepartamentoTest(SimpleTestCase):
                 linhas = linhas_do_departamento("Vendas", total=100, em_dia=em_dia)
 
                 # Act
-                resultado = services.conformidade_por_departamento(linhas)
+                resultado = conformidade_por_departamento(linhas)
 
                 # Assert
                 self.assertEqual(resultado[0]["percentual"], em_dia)
@@ -140,8 +147,8 @@ class ConformidadePorDepartamentoTest(SimpleTestCase):
 
     def test_deve_retornar_lista_vazia_e_kpis_zerados_quando_nao_ha_linhas(self):
         # Act
-        departamentos = services.conformidade_por_departamento([])
-        kpis = services.kpis_conformidade([])
+        departamentos = conformidade_por_departamento([])
+        kpis = kpis_conformidade([])
 
         # Assert
         self.assertEqual(departamentos, [])
@@ -163,20 +170,20 @@ class IndiceConformidadeTest(SimpleTestCase):
     def test_deve_contar_vencendo_como_conforme(self, _settings):
         linhas = [linha("EM DIA"), linha("VENCENDO"), linha("VENCIDO"), linha("PENDENTE")]
 
-        resultado = services.indice_conformidade(linhas)
+        resultado = indice_conformidade(linhas)
 
         self.assertEqual(resultado["percentual"], 50)
         self.assertEqual(resultado["total"], 4)
         self.assertEqual(resultado["meta"], 90)
 
     def test_deve_retornar_zero_sem_linhas(self, _settings):
-        self.assertEqual(services.indice_conformidade([])["percentual"], 0)
+        self.assertEqual(indice_conformidade([])["percentual"], 0)
 
     def test_deve_ordenar_cursos_do_gargalo_para_o_melhor(self, _settings):
         linhas = ([linha("EM DIA", curso="LGPD")] * 2
                   + [linha("VENCIDO", curso="NR-35"), linha("VENCENDO", curso="NR-35")])
 
-        resultado = services.conformidade_por_curso(linhas)
+        resultado = conformidade_por_curso(linhas)
 
         self.assertEqual([(r["curso"], r["percentual"]) for r in resultado],
                          [("NR-35", 50), ("LGPD", 100)])
@@ -190,7 +197,7 @@ class VencimentosPorFaixaTest(SimpleTestCase):
         linhas = [linha("VENCENDO", dias=d) for d in (0, 30, 31, 60, 61, 90)]
         linhas += [linha("EM DIA", dias=91), linha("VENCIDO", dias=-1), linha("PENDENTE")]
 
-        resultado = services.vencimentos_por_faixa(linhas)
+        resultado = vencimentos_por_faixa(linhas)
 
         self.assertEqual([(f["de_dias"], f["ate_dias"], f["quantidade"]) for f in resultado],
                          [(0, 30, 2), (31, 60, 2), (61, 90, 2)])

@@ -23,7 +23,7 @@ class LoginAdminComDoisFatoresTest(TestCase):
         """Faz o caminho completo: Admin, login do Vigent, código e volta. Devolve o código."""
         resposta = self.client.get(reverse("admin_login"), {"next": destino})
         login = resposta["Location"]
-        with patch("contas.views.enviar_codigo_verificacao") as enviar:
+        with patch("contas.services.enviar_codigo_verificacao") as enviar:
             self.client.post(login, {"email": "admin@exemplo.invalid", "senha": "senha-admin-123"})
         return enviar.call_args.args[1]
 
@@ -54,7 +54,7 @@ class LoginAdminComDoisFatoresTest(TestCase):
         self.assertEqual(int(self.client.session["_auth_user_id"]), self.admin.pk)
 
     def test_destino_externo_no_login_do_vigent_e_ignorado(self):
-        with patch("contas.views.enviar_codigo_verificacao") as enviar:
+        with patch("contas.services.enviar_codigo_verificacao") as enviar:
             self.client.post(f"{reverse('contas:login')}?next=https://site-malicioso.example/",
                              {"email": "admin@exemplo.invalid", "senha": "senha-admin-123"})
 
@@ -69,7 +69,7 @@ class LoginAdminComDoisFatoresTest(TestCase):
                              fetch_redirect_response=False)
 
     def test_login_normal_sem_destino_continua_indo_para_o_inicio(self):
-        with patch("contas.views.enviar_codigo_verificacao") as enviar:
+        with patch("contas.services.enviar_codigo_verificacao") as enviar:
             self.client.post(reverse("contas:login"),
                              {"email": "admin@exemplo.invalid", "senha": "senha-admin-123"})
         resposta = self.client.post(reverse("contas:verificar_codigo"),

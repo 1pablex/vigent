@@ -14,9 +14,8 @@ from django.urls import reverse
 
 from auditoria.models import EmailEnviado
 from contas.models import CodigoVerificacao
-from contas.termos import registrar_aceite
+from contas.services import gerar_codigo_verificacao, registrar_aceite
 from core.correio import MASCARA, enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
-from core.services import gerar_codigo_verificacao
 
 Usuario = get_user_model()
 
@@ -59,7 +58,7 @@ class CodigoGuardadoComoHmacTest(TestCase):
         self.ana.save()
         registrar_aceite(self.ana)
 
-        with patch("contas.views.enviar_codigo_verificacao") as enviar:
+        with patch("contas.services.enviar_codigo_verificacao") as enviar:
             self.client.post(reverse("contas:login"),
                              {"email": "ana@exemplo.invalid", "senha": "senha-correta-123"})
         resposta = self.client.post(reverse("contas:verificar_codigo"),

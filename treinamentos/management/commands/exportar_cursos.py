@@ -2,8 +2,8 @@
 
 Uso: python manage.py exportar_cursos 5 6 7 8   (sem ids, exporta todos os cursos)
 
-Gera core/dados/cursos/cursos.json com o conteúdo (aulas, slides, prova, questões e
-departamentos) e copia as imagens para core/dados/cursos/imagens/. Assim um curso
+Gera treinamentos/dados/cursos/cursos.json com o conteúdo (aulas, slides, prova, questões e
+departamentos) e copia as imagens para treinamentos/dados/cursos/imagens/. Assim um curso
 cadastrado pela tela do RH vira carga de dados versionada, que recria o mesmo curso
 em outro banco, inclusive em produção.
 """
@@ -20,7 +20,7 @@ DADOS = Path(__file__).resolve().parents[2] / "dados" / "cursos"
 
 
 class Command(BaseCommand):
-    help = "Exporta cursos do banco para core/dados/cursos (conteúdo em JSON e imagens)."
+    help = "Exporta cursos do banco para treinamentos/dados/cursos (conteúdo em JSON e imagens)."
 
     def add_arguments(self, parser):
         parser.add_argument("ids", nargs="*", type=int, help="Ids dos cursos. Sem ids, exporta todos.")

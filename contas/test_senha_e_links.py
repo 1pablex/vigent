@@ -47,7 +47,7 @@ class SenhaMinimaPrimeiroAcessoTest(TestCase):
 class SenhaMinimaRedefinicaoTest(TestCase):
 
     def setUp(self):
-        enviar = patch("contas.views.enviar_codigo_redefinicao").start()
+        enviar = patch("contas.services.enviar_codigo_redefinicao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
             email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",
