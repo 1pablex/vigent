@@ -9,8 +9,7 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
 
-from treinamentos.views_rh import rh_obrigatorio
-
+from .decorators import rh_obrigatorio
 from .forms import NovaVersaoTermoForm, proxima_versao
 from .models import TermoUso, Usuario
 from .rede import ip_do_cliente

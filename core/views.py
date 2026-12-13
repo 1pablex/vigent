@@ -2,6 +2,7 @@
 (dashboard e conformidade). As demais telas do painel ficam nos apps donos e são ligadas
 às rotas em core/urls.py.
 """
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
@@ -11,6 +12,7 @@ from django.urls import reverse
 
 from auditoria.models import ExecucaoRotina
 from auditoria.services import rotinas_atrasadas
+from contas.decorators import rh_obrigatorio
 from core.services import conformidade_por_departamento, kpis_conformidade, matriz_conformidade, qualidade_percebida
 
 
@@ -22,11 +24,9 @@ def inicio(request):
     return redirect("treinamentos:inicio")
 
 
-@login_required
+@rh_obrigatorio
 def rh_dashboard(request):
     """RF-30 - dashboard de indicadores. A tela é HTML; os números vêm da API (/api/v1/)."""
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
     endpoints = {
         "conformidade": reverse("api:conformidade"),
         "departamentos": reverse("api:conformidade_departamentos"),
@@ -36,17 +36,15 @@ def rh_dashboard(request):
         "qualidade": reverse("api:qualidade"),
     }
     return render(request, "core/rh_dashboard.html",
-                  {"secao": "dashboard", "endpoints": endpoints})
+                  {"secao": "dashboard", "endpoints": endpoints,
+                   "dias_alerta": settings.VIGENT["DIAS_ALERTA_VENCIMENTO"]})
 
 
 CONFORMIDADE_POR_PAGINA = 10
 
 
-@login_required
+@rh_obrigatorio
 def rh_conformidade(request):
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
-
     if request.method == "POST" and "rodar_rotina" in request.POST:
         call_command("verificar_vencimentos")
         call_command("expurgar_reidentificacoes")
@@ -70,6 +68,7 @@ def rh_conformidade(request):
 
     return render(request, "core/rh_conformidade.html", {
         "secao": "conformidade",
+        "dias_alerta": settings.VIGENT["DIAS_ALERTA_VENCIMENTO"],
         "busca": request.GET.get("busca") or "",
         "situacao_selecionada": situacao_filtro,
         "linhas": pagina,

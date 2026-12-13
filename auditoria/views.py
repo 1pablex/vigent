@@ -1,17 +1,14 @@
 """Aba "Registros e auditoria" do painel do RH (RF-27 a RF-29). A rota fica em core/urls.py."""
-from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 
 from auditoria.models import EmailEnviado, ExecucaoRotina, LogSistema, RegistroAcesso
+from contas.decorators import rh_obrigatorio
 
 
-@login_required
+@rh_obrigatorio
 def rh_auditoria(request):
-    if not request.user.e_rh:
-        return redirect("treinamentos:inicio")
-
     busca = (request.GET.get("busca") or "").strip()
     nivel = request.GET.get("nivel") or "TODOS"
     por_pagina = request.GET.get("por_pagina") or "10"

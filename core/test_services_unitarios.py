@@ -8,6 +8,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.conf import settings
 from django.test import SimpleTestCase, tag
 
 from certificacao.services import emitir_certificado
@@ -201,3 +202,16 @@ class VencimentosPorFaixaTest(SimpleTestCase):
 
         self.assertEqual([(f["de_dias"], f["ate_dias"], f["quantidade"]) for f in resultado],
                          [(0, 30, 2), (31, 60, 2), (61, 90, 2)])
+
+    def test_faixas_devem_seguir_o_limite_de_alerta_configurado(self):
+        # Arrange
+        vigent = {**settings.VIGENT, "DIAS_ALERTA_VENCIMENTO": 20}
+        linhas = [linha("VENCENDO", dias=d) for d in (20, 21, 60)]
+
+        # Act
+        with self.settings(VIGENT=vigent):
+            resultado = vencimentos_por_faixa(linhas)
+
+        # Assert
+        self.assertEqual([(f["de_dias"], f["ate_dias"], f["quantidade"]) for f in resultado],
+                         [(0, 20, 1), (21, 40, 1), (41, 60, 1)])

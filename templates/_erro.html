@@ -1,0 +1,26 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+Base das páginas de erro (403, 404 e 500). Não usa o cabeçalho das telas internas: a
+página 500 é desenhada sem a requisição (sem usuário), e nenhuma delas mostra detalhes
+técnicos do erro.
+{% endcomment %}
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vigent - {% block titulo %}{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'css/vigent.css' %}?v=3">
+</head>
+<body>
+
+  <div class="logo">VIGENT<span class="dot">.</span></div>
+
+  <div class="card">
+    <h1>{% block titulo_pagina %}{% endblock %}</h1>
+    <p class="subtitle">{% block mensagem %}{% endblock %}</p>
+
+    <a class="link-out" href="{% url 'core:inicio' %}">Voltar ao início</a>
+  </div>
+
+</body>
+</html>

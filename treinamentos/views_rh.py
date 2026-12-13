@@ -1,26 +1,14 @@
 """Gestão de cursos pelo RH: dados do curso, aulas com slides e questões da prova."""
-from functools import wraps
-
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from auditoria.models import LogSistema
 from auditoria.services import registrar
 from avaliacoes.models import Questao
+from contas.decorators import rh_obrigatorio
 from treinamentos.forms import AulaForm, CursoForm, QuestaoForm, SlideForm
 from treinamentos.models import Aula, Curso, SlideAula
-
-
-def rh_obrigatorio(view):
-    @login_required
-    @wraps(view)
-    def _view(request, *args, **kwargs):
-        if not request.user.e_rh:
-            return redirect("treinamentos:inicio")
-        return view(request, *args, **kwargs)
-    return _view
 
 
 @rh_obrigatorio

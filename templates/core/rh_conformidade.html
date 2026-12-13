@@ -11,7 +11,7 @@
 
 <div class="g3" style="grid-template-columns:repeat(4,1fr)">
   <div class="kpi ok"><div class="kpi-n">{{ kpis.em_dia }}</div><div class="kpi-l">Em dia</div></div>
-  <div class="kpi warn"><div class="kpi-n">{{ kpis.vencendo }}</div><div class="kpi-l">Vencendo em 30 dias</div></div>
+  <div class="kpi warn"><div class="kpi-n">{{ kpis.vencendo }}</div><div class="kpi-l">Vencendo em {{ dias_alerta }} dias</div></div>
   <div class="kpi exp"><div class="kpi-n">{{ kpis.vencido }}</div><div class="kpi-l">Vencidos</div></div>
   <div class="kpi"><div class="kpi-n">{{ kpis.pendente }}</div><div class="kpi-l">Pendentes</div></div>
 </div>
@@ -39,7 +39,7 @@
         ignorado{{ ultima_execucao.ignorados|pluralize }} (já notificados anteriormente).</p>
     {% else %}
       <h3>Rotina ainda não executada</h3>
-      <p>Verifica certificados nos marcos de 30, 15 e 7 dias antes do vencimento e envia
+      <p>Verifica certificados nos marcos de aviso antes do vencimento (padrão 30, 15 e 7 dias) e envia
         alerta por e-mail ao colaborador.</p>
     {% endif %}
     <form method="post">
