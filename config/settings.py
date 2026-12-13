@@ -211,6 +211,9 @@ VIGENT = {
     "MAX_TENTATIVAS_CODIGO": 5,
     "INTERVALO_REENVIO_CODIGO_MIN": 5,   # tempo mínimo entre dois códigos de 2FA
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
+    # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica
+    # "VENCENDO", tamanho das faixas do dashboard e primeiro marco do aviso por e-mail.
+    "DIAS_ALERTA_VENCIMENTO": 30,
     # Rotina diária sem execução bem-sucedida há mais que isso: alerta no painel do RH.
     # 24 h do ciclo + 2 h de folga para atrasos do agendador.
     "HORAS_ALERTA_ROTINAS": 26,

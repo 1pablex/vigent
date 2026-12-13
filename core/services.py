@@ -125,23 +125,30 @@ def conformidade_por_curso(linhas):
     return _agrupar_conformidade(linhas, lambda linha: linha["curso"].nome, "curso")
 
 
-# RN-39 - faixas de vencimento previstas, em dias a partir de hoje
-FAIXAS_VENCIMENTO = ((0, 30), (31, 60), (61, 90))
+def faixas_vencimento():
+    """RN-39 - faixas de vencimento previstas, em dias a partir de hoje.
+
+    Cada faixa tem o tamanho de VIGENT["DIAS_ALERTA_VENCIMENTO"]: com 30, são 0-30, 31-60
+    e 61-90, e a primeira coincide com a situação VENCENDO.
+    """
+    alerta = settings.VIGENT["DIAS_ALERTA_VENCIMENTO"]
+    return ((0, alerta), (alerta + 1, 2 * alerta), (2 * alerta + 1, 3 * alerta))
 
 
 def vencimentos_por_faixa(linhas):
-    """RF-30/RN-39 - certificados vigentes que vencem em 0-30, 31-60 e 61-90 dias.
+    """RF-30/RN-39 - certificados vigentes que vencem em cada faixa (padrão 0-30, 31-60 e 61-90).
 
     Usa só o certificado mais recente de cada par da matriz (colaborador ativo e
     curso ainda exigido pelo setor). Certificados já vencidos não entram.
     """
-    contagem = {faixa: 0 for faixa in FAIXAS_VENCIMENTO}
+    faixas = faixas_vencimento()
+    contagem = {faixa: 0 for faixa in faixas}
     for linha in linhas:
         cert = linha["certificado"]
         if cert is None:
             continue
         dias = cert.dias_para_vencer
-        for inicio, fim in FAIXAS_VENCIMENTO:
+        for inicio, fim in faixas:
             if inicio <= dias <= fim:
                 contagem[(inicio, fim)] += 1
                 break

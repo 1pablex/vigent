@@ -110,7 +110,7 @@ def enviar_codigo_redefinicao(usuario, codigo):
     return _enviar(usuario.email, assunto, corpo, "Redefinição de senha", segredo=codigo)
 
 def enviar_alerta_vencimento(usuario, certificado, dias):
-    """RF-13 - alerta nos marcos de 30, 15 e 7 dias antes do vencimento."""
+    """RF-13 - alerta nos marcos de aviso antes do vencimento (padrão 30, 15 e 7 dias)."""
     assunto = f"Seu certificado vence em {dias} dias - Vigent"
     corpo = (
         f"Olá, {usuario.get_short_name()}.\n\n"

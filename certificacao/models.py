@@ -29,7 +29,7 @@ class Certificado(models.Model):
         d = self.dias_para_vencer
         if d < 0:
             return "VENCIDO"
-        if d <= 30:
+        if d <= settings.VIGENT["DIAS_ALERTA_VENCIMENTO"]:
             return "VENCENDO"
         return "EM DIA"
 

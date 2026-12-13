@@ -2,6 +2,7 @@
 (dashboard e conformidade). As demais telas do painel ficam nos apps donos e são ligadas
 às rotas em core/urls.py.
 """
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
@@ -36,7 +37,8 @@ def rh_dashboard(request):
         "qualidade": reverse("api:qualidade"),
     }
     return render(request, "core/rh_dashboard.html",
-                  {"secao": "dashboard", "endpoints": endpoints})
+                  {"secao": "dashboard", "endpoints": endpoints,
+                   "dias_alerta": settings.VIGENT["DIAS_ALERTA_VENCIMENTO"]})
 
 
 CONFORMIDADE_POR_PAGINA = 10
@@ -70,6 +72,7 @@ def rh_conformidade(request):
 
     return render(request, "core/rh_conformidade.html", {
         "secao": "conformidade",
+        "dias_alerta": settings.VIGENT["DIAS_ALERTA_VENCIMENTO"],
         "busca": request.GET.get("busca") or "",
         "situacao_selecionada": situacao_filtro,
         "linhas": pagina,

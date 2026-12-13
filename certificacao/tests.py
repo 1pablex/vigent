@@ -6,6 +6,7 @@ A data de "hoje" é fixada com mock para o resultado não depender do relógio.
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import SimpleTestCase, tag
 
 from certificacao.models import Certificado
@@ -58,3 +59,14 @@ class SituacaoCertificadoTest(SimpleTestCase):
 
                 # Assert
                 self.assertEqual(situacao, esperada)
+
+    def test_deve_usar_o_limite_de_alerta_configurado(self, _hoje):
+        # Arrange
+        vigent = {**settings.VIGENT, "DIAS_ALERTA_VENCIMENTO": 20}
+
+        # Act
+        with self.settings(VIGENT=vigent):
+            situacoes = [certificado_vencendo_em(dias).situacao for dias in (20, 21)]
+
+        # Assert
+        self.assertEqual(situacoes, ["VENCENDO", "EM DIA"])

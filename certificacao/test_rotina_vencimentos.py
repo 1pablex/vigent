@@ -7,10 +7,11 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import SimpleTestCase, tag
 
 from auditoria.models import LogSistema
-from certificacao.management.commands.verificar_vencimentos import Command
+from certificacao.management.commands.verificar_vencimentos import Command, marco_devido, marcos_dias
 
 MODULO = "certificacao.management.commands.verificar_vencimentos"
 
@@ -60,10 +61,10 @@ class VerificarVencimentosTest(SimpleTestCase):
         notificacao_mock.objects.create.assert_not_called()
         self.assertEqual(execucao_mock.objects.create.call_args.kwargs["ignorados"], 1)
 
-    def test_nao_deve_notificar_certificado_vencido_nem_fora_dos_marcos(
+    def test_nao_deve_notificar_certificado_vencido_nem_antes_do_primeiro_marco(
             self, certificado_mock, notificacao_mock, enviar_mock, execucao_mock, _registrar):
-        # Arrange: vencido ontem (RN-12) e a um dia de distância do marco de 30
-        certificados = [certificado(-1), certificado(29), certificado(31)]
+        # Arrange: vencido ontem (RN-12) e a um dia de chegar ao marco de 30
+        certificados = [certificado(-1), certificado(31)]
 
         # Act
         self._rodar(certificado_mock, notificacao_mock, certificados)
@@ -71,7 +72,19 @@ class VerificarVencimentosTest(SimpleTestCase):
         # Assert
         enviar_mock.assert_not_called()
         execucao = execucao_mock.objects.create.call_args.kwargs
-        self.assertEqual((execucao["avaliados"], execucao["notificados"]), (3, 0))
+        self.assertEqual((execucao["avaliados"], execucao["notificados"]), (2, 0))
+
+    def test_deve_enviar_marco_pendente_quando_rotina_nao_rodou_no_dia_exato(
+            self, certificado_mock, notificacao_mock, enviar_mock, execucao_mock, _registrar):
+        # Arrange: a rotina não rodou no dia 30; hoje faltam 28 dias
+        cert = certificado(28)
+
+        # Act
+        self._rodar(certificado_mock, notificacao_mock, [cert])
+
+        # Assert: o aviso sai com os dias reais e fica registrado no marco de 30
+        enviar_mock.assert_called_once_with(cert.usuario, cert, 28)
+        notificacao_mock.objects.create.assert_called_once_with(certificado=cert, marco_dias=30)
 
     def test_deve_registrar_falha_quando_envio_do_email_lanca_excecao(
             self, certificado_mock, notificacao_mock, enviar_mock, execucao_mock, registrar_mock):
@@ -88,3 +101,34 @@ class VerificarVencimentosTest(SimpleTestCase):
         self.assertEqual(nivel, LogSistema.Nivel.ERRO)
         self.assertEqual(evento, "Falha ao notificar vencimento")
         self.assertIn("Brevo indisponível", detalhe)
+
+
+@tag("unitario")
+class MarcoDevidoTest(SimpleTestCase):
+
+    def test_deve_escolher_o_menor_marco_maior_ou_igual_aos_dias_restantes(self):
+        # Arrange
+        marcos = [30, 15, 7]
+
+        # Act / Assert
+        self.assertEqual(marco_devido(30, marcos), 30)
+        self.assertEqual(marco_devido(28, marcos), 30)
+        self.assertEqual(marco_devido(15, marcos), 15)
+        self.assertEqual(marco_devido(10, marcos), 15)
+        self.assertEqual(marco_devido(0, marcos), 7)
+
+    def test_nao_deve_ter_marco_para_vencido_nem_antes_do_primeiro_marco(self):
+        # Act / Assert
+        self.assertIsNone(marco_devido(-1, [30, 15, 7]))
+        self.assertIsNone(marco_devido(31, [30, 15, 7]))
+
+    def test_primeiro_marco_deve_seguir_o_limite_de_alerta_configurado(self):
+        # Arrange
+        vigent = {**settings.VIGENT, "DIAS_ALERTA_VENCIMENTO": 20}
+
+        # Act
+        with self.settings(VIGENT=vigent):
+            marcos = marcos_dias()
+
+        # Assert
+        self.assertEqual(marcos, [20, 15, 7])
