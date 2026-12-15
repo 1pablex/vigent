@@ -212,6 +212,17 @@ VIGENT = {
     "VALIDADE_CODIGO_2FA_MIN": 5,
     "MAX_TENTATIVAS_CODIGO": 5,
     "INTERVALO_REENVIO_CODIGO_MIN": 5,   # tempo mínimo entre dois códigos de 2FA
+    # Teto de códigos por usuário (2FA e redefinição), para proteger a cota do Brevo.
+    "MAX_CODIGOS_POR_HORA": 5,
+    "MAX_CODIGOS_POR_DIA": 10,
+    # Rate limit das rotas críticas (contas/limites.py), uma camada além da trava de força
+    # bruta: requisições aceitas por IP e por identificador (e-mail ou usuário) na janela.
+    "LIMITES_REQUISICAO": {
+        "login": {"por_ip": 30, "por_identificador": 10, "janela_min": 10},
+        "verificar_codigo": {"por_ip": 30, "por_identificador": 15, "janela_min": 10},
+        "esqueci_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+        "redefinir_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+    },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica
     # "VENCENDO", tamanho das faixas do dashboard e primeiro marco do aviso por e-mail.
@@ -245,6 +256,16 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
+# Cache compartilhado no próprio banco (tabela criada por "manage.py createcachetable"):
+# os 2 workers do Gunicorn enxergam os mesmos contadores do rate limit e do throttle da
+# API, e eles não zeram a cada reinício. Sem infraestrutura nova.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "vigent_cache",
+    },
+}
+
 # API REST (Django REST Framework) - só endpoints de dados em JSON, em /api/v1/.
 # As telas continuam renderizadas pelo Django (arquitetura híbrida, ver README).
 REST_FRAMEWORK = {
@@ -260,6 +281,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.UserRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {"user": "120/min"},
+    # 429 (e os demais erros) no formato padronizado do Vigent
+    "EXCEPTION_HANDLER": "core.api.excecoes.tratar_excecao",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 

@@ -17,6 +17,7 @@ from django.utils.safestring import mark_safe
 from auditoria.models import LogSistema
 from auditoria.services import registrar, registrar_acesso
 from contas.decorators import rh_obrigatorio
+from contas.limites import email_digitado, email_em_redefinicao, limitar, usuario_em_verificacao
 from contas.models import Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
 from contas.services import (
@@ -29,6 +30,7 @@ from contas.services import (
     definir_senha_definitiva,
     enviar_codigo_login,
     erro_de_codigo,
+    mensagem_teto,
     motivo_para_nao_remover,
     pode_ser_editado,
     redefinir_senha_com_codigo,
@@ -66,6 +68,7 @@ def login_admin(request):
 
 
 @login_not_required
+@limitar("login", identificador=email_digitado)
 def tela_login(request):
     if request.user.is_authenticated:
         return redirect("core:inicio")
@@ -111,8 +114,9 @@ def tela_login(request):
                       f"{usuario.nome} - grupo {usuario.get_grupo_display()}; "
                       f"2FA dispensado no primeiro acesso", usuario, ip)
             return redirect("contas:definir_senha")
+        elif espera := enviar_codigo_login(usuario, ip):
+            erro = mensagem_teto(espera)   # teto de códigos: nada é enviado
         else:
-            enviar_codigo_login(usuario, ip)
             request.session["pre_2fa_usuario_id"] = usuario.id
             # para onde voltar depois do código (ex.: o Django Admin); só destino interno
             destino = _destino_seguro(request, request.GET.get("next"))
@@ -225,6 +229,7 @@ def editar_colaborador(request, usuario_id):
     })
 
 @login_not_required
+@limitar("verificar_codigo", identificador=usuario_em_verificacao)
 def verificar_codigo(request):
     """RF-21, RN-25 - segundo fator por código enviado por e-mail."""
     usuario_id = request.session.get("pre_2fa_usuario_id")
@@ -238,11 +243,8 @@ def verificar_codigo(request):
     erro = None
     if request.method == "POST":
         if "reenviar" in request.POST:
-            espera = reenviar_codigo_login(usuario)
-            if espera:
-                erro = (f"Aguarde {espera} minuto{'s' if espera > 1 else ''} "
-                        f"para pedir um novo código.")
-            else:
+            erro = reenviar_codigo_login(usuario, ip_do_cliente(request))
+            if erro is None:
                 messages.success(request, "Um novo código foi enviado.")
         else:
             digitado = (request.POST.get("codigo") or "").strip()
@@ -268,6 +270,7 @@ def verificar_codigo(request):
     return render(request, "contas/verificar_codigo.html", {"erro": erro, "email": usuario.email})
 
 @login_not_required
+@limitar("esqueci_senha", identificador=email_digitado)
 def esqueci_senha(request):
     """RF-23, RN-27 - a resposta não revela se o e-mail está cadastrado."""
     erro = None
@@ -292,6 +295,7 @@ def esqueci_senha(request):
 
 
 @login_not_required
+@limitar("redefinir_senha", identificador=email_em_redefinicao)
 def redefinir_senha(request):
     """RF-23, RN-25, RN-28 - redefinição por código, senha com o tamanho mínimo configurado."""
     email = request.session.get("reset_email")
