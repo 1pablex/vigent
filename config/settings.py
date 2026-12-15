@@ -215,6 +215,11 @@ VIGENT = {
     # Teto de códigos por usuário (2FA e redefinição), para proteger a cota do Brevo.
     "MAX_CODIGOS_POR_HORA": 5,
     "MAX_CODIGOS_POR_DIA": 10,
+    # Senha provisória (RN-26): validade, teto de reenvios pedidos pelo próprio colaborador
+    # e por quanto tempo vale a marca na sessão que libera a tela de reenvio.
+    "VALIDADE_SENHA_PROVISORIA_HORAS": 24,
+    "MAX_REENVIOS_SENHA_PROVISORIA_DIA": 3,
+    "VALIDADE_MARCA_REENVIO_MIN": 10,
     # Rate limit das rotas críticas (contas/limites.py), uma camada além da trava de força
     # bruta: requisições aceitas por IP e por identificador (e-mail ou usuário) na janela.
     "LIMITES_REQUISICAO": {
@@ -222,6 +227,7 @@ VIGENT = {
         "verificar_codigo": {"por_ip": 30, "por_identificador": 15, "janela_min": 10},
         "esqueci_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "redefinir_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+        "reenviar_senha_provisoria": {"por_ip": 10, "por_identificador": 5, "janela_min": 15},
     },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica

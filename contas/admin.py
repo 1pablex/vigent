@@ -20,11 +20,12 @@ class UsuarioAdmin(UserAdmin):
                     "grupo", "is_active", "senha_provisoria"]
     list_filter = ["grupo", "is_active", "departamento", "pseudonimizado"]
     search_fields = ["matricula", "nome", "email"]
-    readonly_fields = ["matricula", "data_cadastro", "last_login"]
+    readonly_fields = ["matricula", "data_cadastro", "last_login", "senha_provisoria_gerada_em"]
     fieldsets = (
         (None, {"fields": ("matricula", "email", "password")}),
         ("Dados funcionais", {"fields": ("nome", "cargo", "departamento", "grupo")}),
-        ("Situação", {"fields": ("is_active", "senha_provisoria", "pseudonimizado")}),
+        ("Situação", {"fields": ("is_active", "senha_provisoria", "senha_provisoria_gerada_em",
+                                 "pseudonimizado")}),
         ("Permissões", {"classes": ("collapse",),
                         "fields": ("is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Datas", {"fields": ("data_cadastro", "last_login")}),

@@ -65,6 +65,8 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     grupo = models.CharField(max_length=12, choices=Grupo.choices, default=Grupo.COLABORADOR)
 
     senha_provisoria = models.BooleanField(default=True)
+    # RN-26 - quando a senha provisória atual foi gerada; vazia sem senha provisória.
+    senha_provisoria_gerada_em = models.DateTimeField(null=True, blank=True, editable=False)
     pseudonimizado = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
@@ -89,6 +91,12 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         self.email = (self.email or "").strip().lower()
         if not self.matricula:
             self.matricula = self._proxima_matricula()
+        # Rede de segurança: quem grava uma senha provisória sem informar a data (ex.: o
+        # Admin) começa a contar o prazo agora. Nunca estende um prazo já em curso.
+        if not self.senha_provisoria:
+            self.senha_provisoria_gerada_em = None
+        elif self.senha_provisoria_gerada_em is None:
+            self.senha_provisoria_gerada_em = timezone.now()
         super().save(*args, **kwargs)
 
     @staticmethod
@@ -104,6 +112,19 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     @property
     def e_rh(self):
         return self.grupo == self.Grupo.RH
+
+    @property
+    def senha_provisoria_expirada(self):
+        """RN-26 - a senha provisória passou de VIGENT["VALIDADE_SENHA_PROVISORIA_HORAS"].
+
+        Sem data registrada conta como expirada: na dúvida, a porta fica fechada.
+        """
+        if not self.senha_provisoria:
+            return False
+        if self.senha_provisoria_gerada_em is None:
+            return True
+        validade = timezone.timedelta(hours=settings.VIGENT["VALIDADE_SENHA_PROVISORIA_HORAS"])
+        return timezone.now() >= self.senha_provisoria_gerada_em + validade
 
     def get_short_name(self):
         return self.nome.split(" ")[0]

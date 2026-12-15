@@ -15,6 +15,7 @@ from auditoria.services import registrar, registrar_email
 
 DOMINIO_SEM_ENTREGA = ".invalid"   # RFC 2606: reservado, nunca existe na internet
 MASCARA = "******"
+TIPO_SENHA_REENVIADA = "Senha provisória reenviada"   # contado no teto de reenvios
 
 
 def _html(corpo_texto):
@@ -81,9 +82,31 @@ def enviar_primeiro_acesso(usuario, senha_provisoria):
         f"Senha provisória: {senha_provisoria}\n\n"
         f"Acesse o Vigent em: {_link('contas:login')}\n\n"
         f"Essa senha é de uso único - o sistema vai pedir que você defina "
-        f"uma senha pessoal ao entrar."
+        f"uma senha pessoal ao entrar.\n\n{_aviso_validade()}"
     )
     return _enviar(usuario.email, assunto, corpo, "Primeiro acesso", segredo=senha_provisoria)
+
+
+def enviar_nova_senha_provisoria(usuario, senha_provisoria):
+    """RN-26 - reenvio da senha provisória expirada; a credencial trafega só para o titular."""
+    assunto = "Sua nova senha provisória do Vigent"
+    corpo = (
+        f"Olá, {usuario.get_short_name()}.\n\n"
+        f"Geramos uma nova senha provisória para a sua conta no Vigent. A anterior "
+        f"deixou de valer.\n\n"
+        f"E-mail: {usuario.email}\n"
+        f"Senha provisória: {senha_provisoria}\n\n"
+        f"Acesse o Vigent em: {_link('contas:login')}\n\n"
+        f"No primeiro acesso o sistema vai pedir que você defina uma senha pessoal.\n\n"
+        f"{_aviso_validade()} Se você não pediu uma nova senha, procure o setor de RH."
+    )
+    return _enviar(usuario.email, assunto, corpo, TIPO_SENHA_REENVIADA,
+                   segredo=senha_provisoria)
+
+
+def _aviso_validade():
+    horas = settings.VIGENT["VALIDADE_SENHA_PROVISORIA_HORAS"]
+    return f"Atenção: a senha provisória vale por {horas} horas a partir do envio deste e-mail."
 
 
 def enviar_codigo_verificacao(usuario, codigo):

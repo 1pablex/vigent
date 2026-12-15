@@ -9,6 +9,7 @@
 """
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from contas.models import Departamento, Usuario
 from contas.services import gerar_senha_provisoria
@@ -57,6 +58,7 @@ class Command(BaseCommand):
                 email=email, nome=nome, password=senha, cargo=cargo,
                 departamento=deps[dep_nome], grupo=grupo,
                 senha_provisoria=provisoria,
+                senha_provisoria_gerada_em=timezone.now() if provisoria else None,
             )
             self.stdout.write(self.style.SUCCESS(
                 f"Criado: {usuario.matricula} - {nome} ({email})"))

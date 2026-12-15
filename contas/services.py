@@ -17,7 +17,7 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from auditoria.models import LogSistema, RegistroAcesso
+from auditoria.models import EmailEnviado, LogSistema, RegistroAcesso
 from auditoria.services import registrar, registrar_acesso
 from contas.models import (
     AceiteTermo,
@@ -27,7 +27,13 @@ from contas.models import (
     TermoUso,
     Usuario,
 )
-from core.correio import enviar_codigo_redefinicao, enviar_codigo_verificacao, enviar_primeiro_acesso
+from core.correio import (
+    TIPO_SENHA_REENVIADA,
+    enviar_codigo_redefinicao,
+    enviar_codigo_verificacao,
+    enviar_nova_senha_provisoria,
+    enviar_primeiro_acesso,
+)
 
 
 #RN-16 conta desativada, sem revelar quais e-mails existem
@@ -107,12 +113,59 @@ def criar_colaborador(dados, registrado_por):
     `dados` vem de validar_colaborador.
     """
     senha = gerar_senha_provisoria()
-    novo = Usuario.objects.create_user(password=senha, senha_provisoria=True, **dados)
+    novo = Usuario.objects.create_user(password=senha, senha_provisoria=True,
+                                       senha_provisoria_gerada_em=timezone.now(), **dados)
     enviar_primeiro_acesso(novo, senha)     # RN-19
     registrar(LogSistema.Nivel.INFO, "Colaborador cadastrado",
               f"Matrícula {novo.matricula} - {dados['nome']} · {dados['email']} · "
               f"grupo {dados['grupo']} · credenciais enviadas ao titular", registrado_por)
     return novo
+
+
+#RN-26 validade e reenvio da senha provisória
+MENSAGEM_REENVIO_INDISPONIVEL = ("Não foi possível enviar uma nova senha provisória agora. "
+                                 "Procure o setor de RH.")
+
+
+def reenvios_nas_ultimas_24h(usuario):
+    """Senhas provisórias reenviadas ao titular no último dia (pelo RH ou por ele mesmo)."""
+    return EmailEnviado.objects.filter(
+        tipo=TIPO_SENHA_REENVIADA, destinatario=usuario.email,
+        data_hora__gte=timezone.now() - timedelta(days=1)).count()
+
+
+def reenviar_senha_provisoria(usuario, solicitado_por=None, ip=None):
+    """RN-26 - troca a senha provisória expirada por uma nova e envia ao titular.
+
+    Só age em conta ativa, com senha provisória e expirada. A senha nova é gravada com
+    set_password (a antiga deixa de valer na hora) e o prazo recomeça. Pedido do próprio
+    colaborador (solicitado_por=None) respeita o teto diário; o RH não tem teto, porque é
+    a ele que a tela orienta procurar.
+
+    Devolve None quando enviou, ou o motivo de não enviar: "nao_elegivel" ou "teto".
+    """
+    with transaction.atomic():
+        # trava a linha: dois pedidos simultâneos não geram duas senhas
+        conta = Usuario.objects.select_for_update().get(pk=usuario.pk)
+        if not (conta.is_active and conta.senha_provisoria_expirada):
+            return "nao_elegivel"
+        maximo = settings.VIGENT["MAX_REENVIOS_SENHA_PROVISORIA_DIA"]
+        if solicitado_por is None and reenvios_nas_ultimas_24h(conta) >= maximo:
+            registrar(LogSistema.Nivel.WARN, "Teto de reenvios de senha provisória",
+                      f"Matrícula {conta.matricula}: {maximo} reenvios nas últimas 24 horas; "
+                      "pedido recusado", conta, ip)
+            return "teto"
+        senha = gerar_senha_provisoria()
+        conta.set_password(senha)
+        conta.senha_provisoria_gerada_em = timezone.now()
+        conta.save(update_fields=["password", "senha_provisoria_gerada_em"])
+
+    enviar_nova_senha_provisoria(conta, senha)   # mascarada em EmailEnviado
+    quem = "pelo RH" if solicitado_por else "pelo próprio colaborador"
+    registrar(LogSistema.Nivel.INFO, "Senha provisória reenviada",
+              f"Matrícula {conta.matricula} · pedido {quem} · nova senha enviada ao titular; "
+              "a anterior deixou de valer", solicitado_por or conta, ip)
+    return None
 
 
 #RN-18/RN-28 senha

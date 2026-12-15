@@ -3,6 +3,8 @@
 As regras ficam em contas/services.py; aqui ficam a requisição, a sessão, as mensagens
 da tela.
 """
+import time
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -17,10 +19,17 @@ from django.utils.safestring import mark_safe
 from auditoria.models import LogSistema
 from auditoria.services import registrar, registrar_acesso
 from contas.decorators import rh_obrigatorio
-from contas.limites import email_digitado, email_em_redefinicao, limitar, usuario_em_verificacao
+from contas.limites import (
+    email_digitado,
+    email_em_redefinicao,
+    limitar,
+    usuario_em_reenvio,
+    usuario_em_verificacao,
+)
 from contas.models import Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
 from contas.services import (
+    MENSAGEM_REENVIO_INDISPONIVEL,
     alterar_colaborador,
     bloqueado_por_forca_bruta,
     codigo_pendente,
@@ -42,6 +51,7 @@ from contas.services import (
     validar_colaborador,
     valor_legivel,
 )
+from contas.services import reenviar_senha_provisoria as servico_reenviar_senha_provisoria
 from contas.sessao import marcar_sessao_ativa
 from contas.termos import formatar_termo
 
@@ -105,6 +115,17 @@ def tela_login(request):
                 registrar_acesso(
                     identificacao=email or "-", evento="Credencial inválida",
                     grupo="-", ip=ip, resultado="Negado")
+        elif usuario.senha_provisoria_expirada:
+            # RN-26 - senha certa, mas a provisória venceu: sem login e sem sessão
+            # autenticada. A marca na sessão libera só o pedido de uma senha nova.
+            _marcar_reenvio(request, usuario)
+            registrar_acesso(
+                identificacao=usuario.email, evento="Tentativa de login",
+                grupo=usuario.get_grupo_display(), ip=ip, resultado="Senha provisória expirada")
+            registrar(LogSistema.Nivel.WARN, "Senha provisória expirada",
+                      f"Login recusado para {usuario.email}: senha provisória vencida",
+                      usuario, ip)
+            return render(request, "contas/login.html", {"senha_expirada": True})
         elif usuario.senha_provisoria:   # RN-26 - 2FA dispensado no primeiro acesso
             login(request, usuario)
             registrar_acesso(
@@ -127,6 +148,49 @@ def tela_login(request):
             return redirect("contas:verificar_codigo")
 
     return render(request, "contas/login.html", {"erro": erro})
+
+CHAVE_MARCA_REENVIO = "reenvio_provisoria"
+
+
+def _marcar_reenvio(request, usuario):
+    """Guarda na sessão quem acertou a senha provisória expirada, com validade curta.
+
+    O link do aviso não leva ID: sem esta marca, a tela de reenvio não envia nada.
+    """
+    minutos = settings.VIGENT["VALIDADE_MARCA_REENVIO_MIN"]
+    request.session[CHAVE_MARCA_REENVIO] = {"usuario_id": usuario.pk,
+                                            "ate": time.time() + minutos * 60}
+
+
+def _usuario_da_marca(request):
+    """Dono da marca de reenvio ainda válida, ou None (marca vencida é descartada)."""
+    marca = request.session.get(CHAVE_MARCA_REENVIO) or {}
+    if not marca.get("usuario_id") or time.time() >= marca.get("ate", 0):
+        request.session.pop(CHAVE_MARCA_REENVIO, None)
+        return None
+    return Usuario.objects.filter(pk=marca["usuario_id"]).first()
+
+
+@login_not_required
+@limitar("reenviar_senha_provisoria", identificador=usuario_em_reenvio)
+def reenviar_senha_provisoria(request):
+    """RN-26 - quem acertou a senha provisória vencida pede uma nova, confirmando por POST."""
+    usuario = _usuario_da_marca(request)
+    if usuario is None:
+        messages.error(request, "Entre com o seu e-mail e a senha provisória para pedir uma nova.")
+        return redirect("contas:login")
+
+    if request.method == "POST":
+        request.session.pop(CHAVE_MARCA_REENVIO, None)   # a marca vale para um pedido só
+        motivo = servico_reenviar_senha_provisoria(usuario, ip=ip_do_cliente(request))
+        if motivo:
+            messages.error(request, MENSAGEM_REENVIO_INDISPONIVEL)
+        else:
+            messages.success(request, "Enviamos uma nova senha provisória para o seu e-mail.")
+        return redirect("contas:login")
+
+    return render(request, "contas/reenviar_senha_provisoria.html")
+
 
 @login_not_required
 def sair(request):
@@ -401,4 +465,21 @@ def rh_remover_colaborador(request, usuario_id):
         matricula = usuario.matricula
         remover_colaborador(usuario, request.user)
         messages.success(request, f"Matrícula {matricula} desligada e dados pseudonimizados.")
+    return redirect("core:rh_colaboradores")
+
+
+@rh_obrigatorio
+def rh_reenviar_senha_provisoria(request, usuario_id):
+    """RN-26 - o RH gera e envia uma nova senha provisória para quem deixou a anterior vencer."""
+    if request.method != "POST":
+        return redirect("core:rh_colaboradores")
+
+    usuario = get_object_or_404(Usuario, pk=usuario_id)
+    motivo = servico_reenviar_senha_provisoria(usuario, solicitado_por=request.user,
+                                               ip=ip_do_cliente(request))
+    if motivo:
+        messages.error(request, f"A matrícula {usuario.matricula} não está com senha provisória "
+                                "expirada: nada foi enviado.")
+    else:
+        messages.success(request, f"Nova senha provisória enviada para {usuario.email}.")
     return redirect("core:rh_colaboradores")
