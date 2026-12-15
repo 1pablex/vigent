@@ -17,6 +17,7 @@ from django.utils.safestring import mark_safe
 from auditoria.models import LogSistema
 from auditoria.services import registrar, registrar_acesso
 from contas.decorators import rh_obrigatorio
+from contas.limites import email_digitado, email_em_redefinicao, limitar, usuario_em_verificacao
 from contas.models import Departamento, TermoUso, Usuario
 from contas.rede import ip_do_cliente
 from contas.services import (
@@ -66,6 +67,7 @@ def login_admin(request):
 
 
 @login_not_required
+@limitar("login", identificador=email_digitado)
 def tela_login(request):
     if request.user.is_authenticated:
         return redirect("core:inicio")
@@ -225,6 +227,7 @@ def editar_colaborador(request, usuario_id):
     })
 
 @login_not_required
+@limitar("verificar_codigo", identificador=usuario_em_verificacao)
 def verificar_codigo(request):
     """RF-21, RN-25 - segundo fator por código enviado por e-mail."""
     usuario_id = request.session.get("pre_2fa_usuario_id")
@@ -268,6 +271,7 @@ def verificar_codigo(request):
     return render(request, "contas/verificar_codigo.html", {"erro": erro, "email": usuario.email})
 
 @login_not_required
+@limitar("esqueci_senha", identificador=email_digitado)
 def esqueci_senha(request):
     """RF-23, RN-27 - a resposta não revela se o e-mail está cadastrado."""
     erro = None
@@ -292,6 +296,7 @@ def esqueci_senha(request):
 
 
 @login_not_required
+@limitar("redefinir_senha", identificador=email_em_redefinicao)
 def redefinir_senha(request):
     """RF-23, RN-25, RN-28 - redefinição por código, senha com o tamanho mínimo configurado."""
     email = request.session.get("reset_email")

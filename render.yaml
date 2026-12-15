@@ -8,8 +8,9 @@ services:
     region: virginia
     branch: main
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    # As migrações rodam a cada início: aplicam só o que faltar no banco.
-    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+    # As migrações rodam a cada início: aplicam só o que faltar no banco. O createcachetable
+    # cria a tabela do cache compartilhado (rate limit e throttle da API) se ainda não existir.
+    startCommand: python manage.py migrate --noinput && python manage.py createcachetable && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60
     healthCheckPath: /conta/entrar/
     envVars:
       - key: PYTHON_VERSION

@@ -453,6 +453,98 @@ class LimitesDeRequisicaoTest(CenarioSeguranca):
         self.assertLessEqual(CodigoVerificacao.objects.filter(usuario=self.rh).count(), 2)
 
 
+class RateLimitRotasCriticasTest(CenarioSeguranca):
+    """Rate limit por IP e por identificador nas rotas de entrada (contas/limites.py).
+
+    Limites pequenos via settings para o teste caber em poucas requisições."""
+
+    LIMITES = {nome: {"por_ip": 6, "por_identificador": 2, "janela_min": 10}
+               for nome in ("login", "verificar_codigo", "esqueci_senha", "redefinir_senha")}
+
+    def setUp(self):
+        super().setUp()
+        configuracao = self.settings(VIGENT={**settings.VIGENT, "LIMITES_REQUISICAO": self.LIMITES})
+        configuracao.enable()
+        self.addCleanup(configuracao.disable)
+        patch("contas.services.enviar_codigo_verificacao").start()
+        patch("contas.services.enviar_codigo_redefinicao").start()
+        self.addCleanup(patch.stopall)
+
+    def entrar(self, email="ana@nortex.com.br", senha="errada", **extra):
+        return self.client.post(reverse("contas:login"), {"email": email, "senha": senha}, **extra)
+
+    def test_excesso_por_identificador_responde_429_com_pagina_amigavel(self):
+        # Act: 2 aceitas, a 3ª passa do limite do mesmo e-mail
+        respostas = [self.entrar() for _ in range(3)]
+
+        # Assert
+        self.assertEqual([r.status_code for r in respostas[:2]], [200, 200])
+        self.assertContains(respostas[2], "Muitas requisições", status_code=429)
+        self.assertIn("VIGENT", respostas[2].content.decode())
+        self.assertGreater(int(respostas[2]["Retry-After"]), 0)
+
+    def test_excesso_por_ip_vale_mesmo_trocando_o_email(self):
+        # Act: e-mails diferentes, mesmo IP; o limite por IP é 6
+        respostas = [self.entrar(email=f"x{i}@nortex.com.br") for i in range(7)]
+
+        # Assert
+        self.assertEqual(respostas[-1].status_code, 429)
+        self.assertTrue(all(r.status_code == 200 for r in respostas[:6]))
+
+    def test_excesso_e_registrado_uma_vez_e_nao_conta_como_forca_bruta(self):
+        # Act
+        for _ in range(6):
+            self.entrar(email="rh@nortex.com.br", senha="senha-123")
+
+        # Assert: um registro só, com resultado próprio (fora da trava RN-22)
+        excessos = RegistroAcesso.objects.filter(resultado="Limite excedido")
+        self.assertEqual(excessos.count(), 1)
+        self.assertEqual(excessos.get().evento, "Rate limit: login")
+        self.assertFalse(RegistroAcesso.objects.filter(resultado="Negado").exists())
+
+    def test_get_das_telas_nao_conta(self):
+        # Act
+        for _ in range(10):
+            self.client.get(reverse("contas:login"))
+
+        # Assert
+        self.assertEqual(self.entrar().status_code, 200)
+
+    def test_trava_de_forca_bruta_continua_valendo(self):
+        # Arrange: limites altos, para só a trava RN-22 (5 erros em 15 min) agir
+        altos = {nome: {"por_ip": 100, "por_identificador": 100, "janela_min": 10}
+                 for nome in self.LIMITES}
+
+        # Act
+        with self.settings(VIGENT={**settings.VIGENT, "LIMITES_REQUISICAO": altos}):
+            for _ in range(5):
+                self.entrar()
+            resposta = self.entrar()
+
+        # Assert
+        self.assertContains(resposta, "Muitas tentativas de acesso")
+
+    def test_demais_rotas_de_entrada_tambem_sao_limitadas(self):
+        # Arrange: sessão no meio do 2FA e da redefinição, para as rotas responderem
+        sessao = self.client.session
+        sessao["pre_2fa_usuario_id"] = self.rh.pk
+        sessao["reset_email"] = "rh@nortex.com.br"
+        sessao.save()
+        casos = {
+            "contas:verificar_codigo": {"codigo": "000000"},
+            "contas:esqueci_senha": {"email": "rh@nortex.com.br"},
+            "contas:redefinir_senha": {"codigo": "000000", "nova1": "x", "nova2": "x"},
+        }
+        for rota, dados in casos.items():
+            with self.subTest(rota=rota):
+                # Act
+                respostas = [self.client.post(reverse(rota), dados) for _ in range(3)]
+
+                # Assert
+                self.assertNotEqual(respostas[1].status_code, 429)
+                self.assertEqual(respostas[2].status_code, 429)
+
+
 class CabecalhosDeSegurancaTest(CenarioSeguranca):
 
     def test_respostas_trazem_cabecalhos_de_protecao(self):
