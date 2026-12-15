@@ -35,12 +35,14 @@ from contas.services import (
     codigo_pendente,
     confirmar_codigo,
     conta_desativada,
+    corrigir_matricula,
     criar_colaborador,
     definir_senha_definitiva,
     enviar_codigo_login,
     erro_de_codigo,
     mensagem_teto,
     motivo_para_nao_remover,
+    pode_corrigir_matricula,
     pode_ser_editado,
     redefinir_senha_com_codigo,
     reenviar_codigo_login,
@@ -236,7 +238,7 @@ def cadastrar_colaborador(request):
             novo = criar_colaborador(dados, request.user)
             messages.success(
                 request,
-                f"Matrícula {novo.matricula} atribuída. "
+                f"Colaborador cadastrado com a matrícula {novo.matricula}. "
                 f"As credenciais foram enviadas para {dados['email']}.")
             return redirect("core:rh_colaboradores")
 
@@ -287,10 +289,28 @@ def editar_colaborador(request, usuario_id):
         "erro": erro,
         "colaborador": colaborador,
         "propria_conta": propria_conta,
+        "pode_corrigir_matricula": pode_corrigir_matricula(colaborador),
         "departamentos": Departamento.objects.all(),
         "grupos": Usuario.Grupo.choices,
         "valores": valores,
     })
+
+
+@rh_obrigatorio
+def corrigir_matricula_colaborador(request, usuario_id):
+    """Corrige erro de digitação na matrícula, só antes do primeiro acesso do colaborador."""
+    if request.method != "POST":
+        return redirect("contas:editar", usuario_id)
+
+    colaborador = get_object_or_404(Usuario, pk=usuario_id)
+    anterior = colaborador.matricula
+    erro = corrigir_matricula(colaborador, request.POST.get("matricula"), request.user,
+                              ip_do_cliente(request))
+    if erro:
+        messages.error(request, erro)
+    else:
+        messages.success(request, f"Matrícula corrigida de {anterior} para {colaborador.matricula}.")
+    return redirect("contas:editar", usuario_id)
 
 @login_not_required
 @limitar("verificar_codigo", identificador=usuario_em_verificacao)
@@ -429,7 +449,7 @@ def rh_colaboradores(request):
     if not departamento_id.isdigit():   # valor inválido na URL vira "todos", sem erro 500
         departamento_id = "TODOS"
 
-    colaboradores = Usuario.objects.select_related("departamento").order_by("matricula")
+    colaboradores = Usuario.objects.select_related("departamento").order_by("nome", "pk")
     if busca:
         colaboradores = colaboradores.filter(
             Q(matricula__icontains=busca) | Q(nome__icontains=busca) | Q(email__icontains=busca)

@@ -133,6 +133,7 @@ class Command(BaseCommand):
             for _ in range(quantidade):
                 nome = nomes.pop()
                 usuario = Usuario.objects.create_user(
+                    matricula=f"DEMO-{criados + 1:04d}",   # fictícia, no formato do RH
                     email=self._email(nome), nome=nome, password=SENHA,
                     cargo=rng.choice(cargos), departamento=dep,
                     senha_provisoria=False, aceite_termo_vigente=True)

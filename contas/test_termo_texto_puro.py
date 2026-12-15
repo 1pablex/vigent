@@ -103,7 +103,7 @@ class TermoTextoPuroNaTelaTest(TestCase):
 
     def test_colaborador_ve_o_termo_formatado(self):
         TermoUso.objects.create(versao="2.0", conteudo=TEXTO, resumo_alteracoes="Texto revisado.")
-        ana = Usuario.objects.create_user(email="ana@exemplo.invalid", nome="Ana", password="x",
+        ana = Usuario.objects.create_user(matricula="T001", email="ana@exemplo.invalid", nome="Ana", password="x",
                                           senha_provisoria=False)
         self.client.force_login(ana)
 
@@ -114,7 +114,7 @@ class TermoTextoPuroNaTelaTest(TestCase):
 
     def test_admin_mostra_como_a_versao_aparece(self):
         admin = Usuario.objects.create_superuser(
-            email="admin@exemplo.invalid", nome="Admin", password="x", aceite_termo_vigente=True)
+            matricula="T002", email="admin@exemplo.invalid", nome="Admin", password="x", aceite_termo_vigente=True)
         termo = TermoUso.objects.create(versao="2.0", conteudo=TEXTO)
         self.client.force_login(admin)
         admin.aceites_termo.create(termo=termo)
@@ -126,7 +126,7 @@ class TermoTextoPuroNaTelaTest(TestCase):
 
     def test_formulario_do_rh_explica_o_formato(self):
         rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH", password="x", grupo=Usuario.Grupo.RH,
+            matricula="T003", email="rh@exemplo.invalid", nome="RH", password="x", grupo=Usuario.Grupo.RH,
             senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
         resposta = self.client.get(reverse("termo_rh:nova"))

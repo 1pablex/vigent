@@ -15,11 +15,12 @@ class DepartamentoAdmin(admin.ModelAdmin):
 #registra Usuario no admin
 @admin.register(Usuario)
 class UsuarioAdmin(UserAdmin):
-    ordering = ["matricula"]
+    ordering = ["nome"]
     list_display = ["matricula", "nome", "email", "cargo", "departamento",
                     "grupo", "is_active", "senha_provisoria"]
     list_filter = ["grupo", "is_active", "departamento", "pseudonimizado"]
     search_fields = ["matricula", "nome", "email"]
+    # A matrícula é informada só na criação; depois é imutável (o save() também recusa).
     readonly_fields = ["matricula", "data_cadastro", "last_login", "senha_provisoria_gerada_em"]
     fieldsets = (
         (None, {"fields": ("matricula", "email", "password")}),
@@ -32,9 +33,14 @@ class UsuarioAdmin(UserAdmin):
     )
     add_fieldsets = (
         (None, {"classes": ("wide",),
-                "fields": ("email", "nome", "cargo", "departamento", "grupo",
+                "fields": ("matricula", "email", "nome", "cargo", "departamento", "grupo",
                            "password1", "password2")}),
     )
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj is None:   # na criação o campo é preenchido
+            return [c for c in self.readonly_fields if c != "matricula"]
+        return self.readonly_fields
 
 #registra Reidentificacao no admin
 @admin.register(Reidentificacao)

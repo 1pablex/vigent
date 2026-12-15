@@ -24,7 +24,7 @@ class SessaoUnicaTest(TestCase):
 
     def setUp(self):
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T001", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.pc_fabrica = Client()
@@ -120,7 +120,7 @@ class ExpiracaoDaSessaoTest(TestCase):
 
     def setUp(self):
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T002", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.client.force_login(self.usuario)

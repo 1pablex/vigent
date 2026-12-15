@@ -26,6 +26,8 @@ from contas.models import (
     Reidentificacao,
     TermoUso,
     Usuario,
+    matricula_no_formato,
+    normalizar_matricula,
 )
 from core.correio import (
     TIPO_SENHA_REENVIADA,
@@ -76,11 +78,36 @@ def gerar_senha_provisoria(tamanho=10):
     return "".join(secrets.choice(alfabeto) for _ in range(tamanho))
 
 
+def validar_matricula(bruta, ignorar=None):
+    """Matrícula original informada pelo RH: obrigatória, no formato de
+    VIGENT["MATRICULA_FORMATO"] e única, inclusive entre desligados.
+
+    Devolve (erro, matricula normalizada). `ignorar` é a conta que está sendo corrigida.
+    """
+    matricula = normalizar_matricula(bruta)
+    if not matricula:
+        return "Informe a matrícula do colaborador.", None
+    if not matricula_no_formato(matricula):
+        return ("Matrícula em formato inválido: use só letras, números e hífen, "
+                "até 20 caracteres."), None
+    dona = Usuario.objects.filter(matricula=matricula)
+    if ignorar is not None:
+        dona = dona.exclude(pk=ignorar.pk)
+    dona = dona.first()
+    if dona is not None and dona.pseudonimizado:
+        return (f"A matrícula {matricula} pertence a um colaborador desligado e não pode ser "
+                "reutilizada."), None
+    if dona is not None:
+        return f"Já existe colaborador com a matrícula {matricula}.", None
+    return None, matricula
+
+
 def validar_colaborador(post, editando=None):
     """RN-17, RN-42 - regras comuns ao cadastro e à edição.
 
     Devolve (erro, dados). Na edição, o e-mail do próprio colaborador não conta como
-    duplicado. Sem erro, dados traz os campos prontos para gravar no Usuario.
+    duplicado e a matrícula do POST é ignorada (imutável). Sem erro, dados traz os
+    campos prontos para gravar no Usuario.
     """
     nome = (post.get("nome") or "").strip()
     email = (post.get("email") or "").strip().lower()
@@ -103,8 +130,57 @@ def validar_colaborador(post, editando=None):
         return "Selecione um departamento válido.", None
     if grupo not in Usuario.Grupo.values:
         return "Selecione um grupo válido.", None
-    return None, {"nome": nome, "email": email, "cargo": cargo,
-                  "departamento_id": int(dep_id) if dep_id else None, "grupo": grupo}
+    dados = {"nome": nome, "email": email, "cargo": cargo,
+             "departamento_id": int(dep_id) if dep_id else None, "grupo": grupo}
+    if editando is None:
+        erro, dados["matricula"] = validar_matricula(post.get("matricula"))
+        if erro:
+            return erro, None
+    return None, dados
+
+
+def tem_registro_de_treinamento(usuario):
+    """Há algo do colaborador nos módulos de treinamento (atribuição, presença, progresso,
+    avaliação ou certificado). Percorre as relações para não importar os outros apps."""
+    apps_de_treinamento = {"treinamentos", "avaliacoes", "certificacao"}
+    for relacao in Usuario._meta.related_objects:
+        if (relacao.related_model._meta.app_label in apps_de_treinamento
+                and relacao.field.name == "usuario"
+                and relacao.related_model._default_manager.filter(usuario=usuario).exists()):
+            return True
+    return False
+
+
+def pode_corrigir_matricula(usuario):
+    """A matrícula é imutável; a única exceção é corrigir erro de digitação antes do
+    primeiro acesso: conta ativa, senha provisória, nunca entrou e sem treinamento."""
+    return (usuario.is_active and usuario.senha_provisoria and usuario.last_login is None
+            and not tem_registro_de_treinamento(usuario))
+
+
+def corrigir_matricula(usuario, nova, corrigido_por, ip=None):
+    """Corrige a matrícula digitada errado no cadastro, só antes do primeiro acesso.
+
+    Devolve a mensagem de erro, ou None quando corrigiu. Grava direto no banco (update),
+    porque o save() do Usuario recusa qualquer mudança de matrícula.
+    """
+    with transaction.atomic():
+        conta = Usuario.objects.select_for_update().get(pk=usuario.pk)
+        if not pode_corrigir_matricula(conta):
+            return ("A matrícula só pode ser corrigida antes do primeiro acesso do "
+                    "colaborador.")
+        erro, matricula = validar_matricula(nova, ignorar=conta)
+        if erro:
+            return erro
+        if matricula == conta.matricula:
+            return "A matrícula informada é igual à atual."
+        anterior = conta.matricula
+        Usuario.objects.filter(pk=conta.pk).update(matricula=matricula)
+        registrar(LogSistema.Nivel.WARN, "Matrícula corrigida",
+                  f"Matrícula {anterior} → {matricula} ({conta.email}); correção de "
+                  "digitação antes do primeiro acesso", corrigido_por, ip)
+    usuario.matricula = matricula
+    return None
 
 
 def criar_colaborador(dados, registrado_por):

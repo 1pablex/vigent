@@ -72,7 +72,7 @@ class Resposta429ApiTest(TestCase):
     def test_throttle_da_api_responde_no_mesmo_formato_e_registra(self):
         # Arrange
         rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T001", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
         url = reverse("api:conformidade")

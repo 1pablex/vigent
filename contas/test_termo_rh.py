@@ -39,10 +39,10 @@ class CenarioTermoRh(TestCase):
 
     def setUp(self):
         self.rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="Rita RH", password="x", grupo=Usuario.Grupo.RH,
+            matricula="T001", email="rh@exemplo.invalid", nome="Rita RH", password="x", grupo=Usuario.Grupo.RH,
             senha_provisoria=False, aceite_termo_vigente=True)
         self.ana = Usuario.objects.create_user(
-            email="ana@exemplo.invalid", nome="Ana", password="x", senha_provisoria=False,
+            matricula="T002", email="ana@exemplo.invalid", nome="Ana", password="x", senha_provisoria=False,
             aceite_termo_vigente=True)
         self.client.force_login(self.rh)
 
@@ -54,7 +54,7 @@ class CenarioTermoRh(TestCase):
 class HistoricoTest(CenarioTermoRh):
 
     def test_lista_versoes_e_adesao(self):
-        Usuario.objects.create_user(email="bia@exemplo.invalid", nome="Bia", password="x",
+        Usuario.objects.create_user(matricula="T003", email="bia@exemplo.invalid", nome="Bia", password="x",
                                     senha_provisoria=False)   # ainda não aceitou
 
         resposta = self.client.get(reverse("termo_rh:lista"))

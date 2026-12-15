@@ -23,7 +23,7 @@ class FluxoTreinamentoIntegracaoTest(TestCase):
     def setUp(self):
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.colaborador = Usuario.objects.create_user(
-            email="colab@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T001", email="colab@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             departamento=self.departamento, senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.curso = Curso.objects.create(
@@ -103,7 +103,7 @@ class ReciclagemRhIntegracaoTest(TestCase):
     def test_deve_retornar_404_ao_solicitar_reciclagem_de_colaborador_inexistente(self):
         # Arrange
         rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T002", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True,
         )
         curso = Curso.objects.create(nome="NR-10", categoria="Segurança")

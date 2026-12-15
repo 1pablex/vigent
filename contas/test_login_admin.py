@@ -16,7 +16,7 @@ class LoginAdminComDoisFatoresTest(TestCase):
 
     def setUp(self):
         self.admin = Usuario.objects.create_superuser(
-            email="admin@exemplo.invalid", nome="Administrador", password="senha-admin-123",
+            matricula="T001", email="admin@exemplo.invalid", nome="Administrador", password="senha-admin-123",
             aceite_termo_vigente=True)
 
     def entrar(self, destino="/admin/contas/termouso/"):

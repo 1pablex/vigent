@@ -48,7 +48,7 @@ class VersaoInicialTest(TestCase):
                          v1_1.conteudo.split("<p>Esta é a versão")[0])
 
     def test_quem_aceitou_so_a_1_0_precisa_aceitar_a_1_1(self):
-        ana = Usuario.objects.create_user(email="ana@exemplo.invalid", nome="Ana",
+        ana = Usuario.objects.create_user(matricula="T001", email="ana@exemplo.invalid", nome="Ana",
                                           password="x", senha_provisoria=False)
         AceiteTermo.objects.create(usuario=ana, termo=TermoUso.objects.get(versao="1.0"))
         self.client.force_login(ana)
@@ -61,7 +61,7 @@ class NovaVersaoExigeNovoAceiteTest(TestCase):
 
     def setUp(self):
         self.ana = Usuario.objects.create_user(
-            email="ana@exemplo.invalid", nome="Ana Colaboradora", password="x",
+            matricula="T002", email="ana@exemplo.invalid", nome="Ana Colaboradora", password="x",
             senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(self.ana)
 
@@ -125,7 +125,7 @@ class NovaVersaoExigeNovoAceiteTest(TestCase):
 
     def test_api_responde_403_ate_aceitar(self):
         rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH Teste", password="x", grupo=Usuario.Grupo.RH,
+            matricula="T003", email="rh@exemplo.invalid", nome="RH Teste", password="x", grupo=Usuario.Grupo.RH,
             senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
         publicar("2.0")
@@ -137,7 +137,7 @@ class NovaVersaoExigeNovoAceiteTest(TestCase):
 
     def test_rh_tambem_precisa_aceitar(self):
         rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH Teste", password="x", grupo=Usuario.Grupo.RH,
+            matricula="T004", email="rh@exemplo.invalid", nome="RH Teste", password="x", grupo=Usuario.Grupo.RH,
             senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
         publicar("2.0")
@@ -173,7 +173,7 @@ class PublicacaoPeloAdminTest(TestCase):
 
     def setUp(self):
         self.admin = Usuario.objects.create_superuser(
-            email="admin@exemplo.invalid", nome="Administrador", password="x",
+            matricula="T005", email="admin@exemplo.invalid", nome="Administrador", password="x",
             aceite_termo_vigente=True)
         self.client.force_login(self.admin)
 

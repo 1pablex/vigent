@@ -26,7 +26,7 @@ class RotinaVencimentosIntegracaoTest(TestCase):
         curso = Curso.objects.create(nome="LGPD na Prática")
         CursoDepartamento.objects.create(curso=curso, departamento=vendas)
         ana = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T001", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             departamento=vendas)
         hoje = timezone.localdate()
         self.certificado = Certificado.objects.create(

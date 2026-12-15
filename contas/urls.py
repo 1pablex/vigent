@@ -11,6 +11,8 @@ urlpatterns = [
     path("verificar-codigo/", views.verificar_codigo, name="verificar_codigo"),
     path("colaboradores/novo/", views.cadastrar_colaborador, name="cadastrar"),
     path("colaboradores/<int:usuario_id>/editar/", views.editar_colaborador, name="editar"),
+    path("colaboradores/<int:usuario_id>/corrigir-matricula/", views.corrigir_matricula_colaborador,
+         name="corrigir_matricula"),
     path("esqueci-senha/", views.esqueci_senha, name="esqueci_senha"),
     path("redefinir-senha/", views.redefinir_senha, name="redefinir_senha"),
     path("senha-provisoria/reenviar/", views.reenviar_senha_provisoria,

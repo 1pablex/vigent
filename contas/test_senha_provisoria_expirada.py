@@ -27,7 +27,8 @@ def ha(**tempo):
 class SenhaProvisoriaExpiradaModelTest(TestCase):
 
     def novo(self, **extra):
-        return Usuario.objects.create_user(email="ana@nortex.com.br", nome="Ana", password=SENHA,
+        return Usuario.objects.create_user(matricula="T001", email="ana@nortex.com.br", nome="Ana",
+                                           password=SENHA,
                                            **extra)
 
     def test_dentro_do_prazo_nao_expirou(self):
@@ -59,10 +60,10 @@ class CenarioSenhaExpirada(TestCase):
         self.enviar = patch("contas.services.enviar_nova_senha_provisoria").start()
         self.addCleanup(patch.stopall)
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T002", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
         self.bruno = Usuario.objects.create_user(
-            email="bruno@nortex.com.br", nome="Bruno Tavares", password=SENHA,
+            matricula="T003", email="bruno@nortex.com.br", nome="Bruno Tavares", password=SENHA,
             senha_provisoria=True, senha_provisoria_gerada_em=ha(days=2))
 
     def entrar(self, senha=SENHA, email="bruno@nortex.com.br"):
@@ -226,11 +227,12 @@ class ReenvioPeloColaboradorTest(CenarioSenhaExpirada):
     def test_servico_nao_age_em_conta_fora_das_condicoes(self):
         # Arrange
         dentro_do_prazo = Usuario.objects.create_user(
-            email="c@nortex.com.br", nome="Carla", password=SENHA, senha_provisoria_gerada_em=ha(hours=1))
+            matricula="T004", email="c@nortex.com.br", nome="Carla", password=SENHA,
+            senha_provisoria_gerada_em=ha(hours=1))
         sem_provisoria = Usuario.objects.create_user(
-            email="d@nortex.com.br", nome="Davi", password=SENHA, senha_provisoria=False)
+            matricula="T005", email="d@nortex.com.br", nome="Davi", password=SENHA, senha_provisoria=False)
         desativada = Usuario.objects.create_user(
-            email="e@nortex.com.br", nome="Edu", password=SENHA, is_active=False,
+            matricula="T006", email="e@nortex.com.br", nome="Edu", password=SENHA, is_active=False,
             senha_provisoria_gerada_em=ha(days=2))
 
         # Act / Assert
@@ -308,8 +310,8 @@ class MigracaoDeDadosTest(TestCase):
 
     def test_contas_existentes_com_senha_provisoria_nao_ficam_bloqueadas(self):
         # Arrange: conta antiga, de antes do campo existir
-        usuario = Usuario.objects.create_user(email="f@nortex.com.br", nome="Fábio", password=SENHA)
-        sem_provisoria = Usuario.objects.create_user(email="g@nortex.com.br", nome="Gil",
+        usuario = Usuario.objects.create_user(matricula="T007", email="f@nortex.com.br", nome="Fábio", password=SENHA)
+        sem_provisoria = Usuario.objects.create_user(matricula="T008", email="g@nortex.com.br", nome="Gil",
                                                      password=SENHA, senha_provisoria=False)
         Usuario.objects.filter(pk=usuario.pk).update(senha_provisoria_gerada_em=None)
         migracao = importlib.import_module("contas.migrations.0009_preencher_senha_provisoria_gerada_em")

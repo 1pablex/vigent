@@ -220,6 +220,10 @@ VIGENT = {
     "VALIDADE_SENHA_PROVISORIA_HORAS": 24,
     "MAX_REENVIOS_SENHA_PROVISORIA_DIA": 3,
     "VALIDADE_MARCA_REENVIO_MIN": 10,
+    # Matrícula original informada pelo RH (até 20 caracteres, o tamanho do campo). Ela
+    # forma o pseudônimo colab<matrícula> e o e-mail do desligamento: só letras
+    # maiúsculas, números e hífen.
+    "MATRICULA_FORMATO": r"^[A-Z0-9-]{1,20}$",
     # Rate limit das rotas críticas (contas/limites.py), uma camada além da trava de força
     # bruta: requisições aceitas por IP e por identificador (e-mail ou usuário) na janela.
     "LIMITES_REQUISICAO": {

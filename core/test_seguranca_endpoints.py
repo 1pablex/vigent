@@ -37,7 +37,7 @@ PROTEGIDAS = {
     "core:rh_auditoria": 0, "core:rh_conformidade": 0, "core:rh_reciclagem": 2,
     "core:rh_dashboard": 0,
     "contas:definir_senha": 0, "contas:cadastrar": 0, "contas:aceitar_termo": 0,
-    "contas:meus_dados": 0, "contas:editar": 1,
+    "contas:meus_dados": 0, "contas:editar": 1, "contas:corrigir_matricula": 1,
     "treinamentos:inicio": 0, "treinamentos:abrir": 1, "treinamentos:curso": 1,
     "avaliacoes:reacao": 1, "avaliacoes:prova": 1,
     "certificacao:meus": 0, "certificacao:ver": 1,
@@ -53,6 +53,7 @@ SOMENTE_RH = [
     "core:rh_colaboradores", "core:rh_remover", "core:rh_reenviar_senha", "core:rh_auditoria",
     "core:rh_conformidade",
     "core:rh_reciclagem", "core:rh_dashboard", "contas:cadastrar", "contas:editar",
+    "contas:corrigir_matricula",
     "cursos_rh:lista", "cursos_rh:novo", "cursos_rh:editar", "cursos_rh:aula_nova",
     "cursos_rh:aula_editar", "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
     "cursos_rh:slide_editar", "cursos_rh:slide_excluir", "cursos_rh:questao_nova",
@@ -104,13 +105,13 @@ class CenarioSeguranca(TestCase):
     def setUp(self):
         self.vendas = Departamento.objects.create(nome="Vendas")
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T001", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
         self.colaborador = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T002", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             departamento=self.vendas, senha_provisoria=False, aceite_termo_vigente=True)
         self.outro = Usuario.objects.create_user(
-            email="bruno@nortex.com.br", nome="Bruno Colaborador", password="senha-123",
+            matricula="T003", email="bruno@nortex.com.br", nome="Bruno Colaborador", password="senha-123",
             departamento=self.vendas, senha_provisoria=False, aceite_termo_vigente=True)
 
         self.curso = Curso.objects.create(nome="LGPD na Prática", categoria="Compliance")
@@ -130,7 +131,7 @@ class CenarioSeguranca(TestCase):
         """Ids reais para as rotas que recebem parâmetros."""
         return {
             "core:rh_remover": [self.outro.id], "contas:editar": [self.outro.id],
-            "core:rh_reenviar_senha": [self.outro.id],
+            "core:rh_reenviar_senha": [self.outro.id], "contas:corrigir_matricula": [self.outro.id],
             "core:rh_reciclagem": [self.outro.id, self.curso.id],
             "treinamentos:abrir": [self.curso.id], "treinamentos:curso": [self.curso.id],
             "avaliacoes:reacao": [self.curso.id], "avaliacoes:prova": [self.curso.id],
@@ -157,7 +158,7 @@ class CenarioSeguranca(TestCase):
             "usuarios": Usuario.objects.count(),
             "outro_ativo": self.outro.is_active,
             "outro_cadastro": (self.outro.nome, self.outro.email, self.outro.departamento_id,
-                               self.outro.grupo),
+                               self.outro.grupo, self.outro.matricula),
             "cursos": Curso.objects.count(),
             "aulas": Aula.objects.count(),
             "slides": SlideAula.objects.count(),
@@ -305,7 +306,8 @@ class AcoesDestrutivasSoViaPostTest(CenarioSeguranca):
     def test_get_nao_executa_acoes_destrutivas(self, enviar_notificacao):
         self.client.force_login(self.rh)
         antes = self.estado()
-        for rota in ("core:rh_remover", "core:rh_reenviar_senha", "core:rh_reciclagem",
+        for rota in ("core:rh_remover", "core:rh_reenviar_senha", "contas:corrigir_matricula",
+                     "core:rh_reciclagem",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_excluir",
                      "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
@@ -324,7 +326,8 @@ class ProtecaoCsrfTest(CenarioSeguranca):
         self.client.force_login(self.rh)
         antes = self.estado()
         for rota in ("contas:cadastrar", "contas:editar", "core:rh_remover", "core:rh_reciclagem",
-                     "core:rh_reenviar_senha", "core:rh_conformidade", "cursos_rh:novo", "cursos_rh:editar",
+                     "core:rh_reenviar_senha", "contas:corrigir_matricula", "core:rh_conformidade",
+                     "cursos_rh:novo", "cursos_rh:editar",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
                      "cursos_rh:slide_excluir", "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
