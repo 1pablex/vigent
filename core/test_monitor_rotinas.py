@@ -134,7 +134,7 @@ class AlertaNoPainelTest(TestCase):
 
     def setUp(self):
         rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH Teste", password="x",
+            matricula="T001", email="rh@exemplo.invalid", nome="RH Teste", password="x",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
 

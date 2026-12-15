@@ -88,7 +88,7 @@ class CabecalhosNasRespostasTest(TestCase):
 
     def setUp(self):
         self.rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH Teste", password="x",
+            matricula="T001", email="rh@exemplo.invalid", nome="RH Teste", password="x",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
 
     def assert_cabecalhos(self, resposta):
@@ -113,7 +113,7 @@ class CabecalhosNasRespostasTest(TestCase):
 
     def test_telas_do_rh_carregam_o_vigent_js_e_usam_atributos_data(self):
         self.client.force_login(self.rh)
-        Usuario.objects.create_user(email="colab@exemplo.invalid", nome="Colab Teste", password="x")
+        Usuario.objects.create_user(matricula="T002", email="colab@exemplo.invalid", nome="Colab Teste", password="x")
 
         html = self.client.get(reverse("core:rh_colaboradores")).content.decode()
 
@@ -134,7 +134,7 @@ class SwaggerSemCdnTest(TestCase):
 
     def setUp(self):
         rh = Usuario.objects.create_user(
-            email="rh@exemplo.invalid", nome="RH Teste", password="x",
+            matricula="T003", email="rh@exemplo.invalid", nome="RH Teste", password="x",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True)
         self.client.force_login(rh)
 

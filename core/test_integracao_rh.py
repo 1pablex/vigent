@@ -22,15 +22,15 @@ class PainelRhIntegracaoTest(TestCase):
     def setUp(self):
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T001", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.colaborador = Usuario.objects.create_user(
-            email="maria@nortex.com.br", nome="Maria Souza", password="senha-123",
+            matricula="T002", email="maria@nortex.com.br", nome="Maria Souza", password="senha-123",
             departamento=self.departamento, senha_provisoria=False, aceite_termo_vigente=True,
         )
         Usuario.objects.create_user(
-            email="joao@nortex.com.br", nome="João Lima", password="senha-123",
+            matricula="T003", email="joao@nortex.com.br", nome="João Lima", password="senha-123",
             departamento=self.departamento, senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.curso = Curso.objects.create(nome="LGPD na Prática", categoria="Compliance")
@@ -65,7 +65,8 @@ class PainelRhIntegracaoTest(TestCase):
     def criar_colaboradores(self, quantidade, departamento=None):
         for i in range(quantidade):
             Usuario.objects.create_user(
-                email=f"extra{i}@nortex.com.br", nome=f"Extra {i:02d}", password="senha-123",
+                matricula=f"EXTRA-{i}", email=f"extra{i}@nortex.com.br", nome=f"Extra {i:02d}",
+                password="senha-123",
                 departamento=departamento or self.departamento,
                 senha_provisoria=False, aceite_termo_vigente=True)
 

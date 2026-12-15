@@ -13,7 +13,7 @@ class LoginContaDesativadaTest(TestCase):
 
     def setUp(self):
         Usuario.objects.create_user(
-            email="ex@nortex.com.br", nome="Ex Colaborador", password="senha-correta-123",
+            matricula="T001", email="ex@nortex.com.br", nome="Ex Colaborador", password="senha-correta-123",
             senha_provisoria=False, is_active=False)
 
     def entrar(self, email, senha):

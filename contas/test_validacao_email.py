@@ -8,7 +8,7 @@ INVALIDO = "Endereço de correio eletrônico inválido."
 
 
 def dados(email):
-    return {"nome": "Carlos Souza", "email": email, "cargo": "Analista"}
+    return {"matricula": "NTX-2001", "nome": "Carlos Souza", "email": email, "cargo": "Analista"}
 
 
 class ValidacaoEmailTest(TestCase):
@@ -33,7 +33,7 @@ class ValidacaoEmailTest(TestCase):
 
     def test_deve_manter_a_unicidade_com_o_endereco_normalizado(self):
         # Arrange: RN-42
-        Usuario.objects.create_user(email="carlos.souza@nortex.com.br", nome="Carlos Souza",
+        Usuario.objects.create_user(matricula="T001", email="carlos.souza@nortex.com.br", nome="Carlos Souza",
                                     password="senha-123")
 
         # Act

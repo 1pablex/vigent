@@ -28,7 +28,7 @@ class LimiteTentativasDoisFatoresTest(TestCase):
         self.enviar_codigo = patch("contas.services.enviar_codigo_verificacao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-correta-123",
+            matricula="T001", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-correta-123",
             senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.client.post(reverse("contas:login"), {
@@ -129,7 +129,7 @@ class LimiteTentativasRedefinicaoSenhaTest(TestCase):
         self.enviar_codigo_redefinicao = patch("contas.services.enviar_codigo_redefinicao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",
+            matricula="T002", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",
             senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.client.post(reverse("contas:esqueci_senha"), {"email": "ana@nortex.com.br"})

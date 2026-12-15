@@ -22,11 +22,11 @@ class ServicosTestCase(TestCase):
         self.dep_operacoes = Departamento.objects.create(nome="Operações")
 
         self.colaborador = Usuario.objects.create_user(
-            email="colab@nortex.com.br", nome="Colaborador", password="123456",
+            matricula="T001", email="colab@nortex.com.br", nome="Colaborador", password="123456",
             departamento=self.dep_vendas,
         )
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="RH", password="123456",
+            matricula="T002", email="rh@nortex.com.br", nome="RH", password="123456",
             departamento=self.dep_operacoes, grupo=Usuario.Grupo.RH,
         )
 
@@ -203,11 +203,11 @@ class RemoverColaboradorTestCase(TestCase):
         from django.urls import reverse
         self.reverse = reverse
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Ana RH", password="senha-correta-123",
+            matricula="T003", email="rh@nortex.com.br", nome="Ana RH", password="senha-correta-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.colaborador = Usuario.objects.create_user(
-            email="maria@nortex.com.br", nome="Maria Souza", password="senha-correta-123",
+            matricula="T004", email="maria@nortex.com.br", nome="Maria Souza", password="senha-correta-123",
             cargo="Analista", senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.url = reverse("core:rh_remover", args=[self.colaborador.pk])
@@ -223,7 +223,8 @@ class RemoverColaboradorTestCase(TestCase):
         self.colaborador.refresh_from_db()
         pseudonimo = f"colab{self.colaborador.matricula}"
         self.assertEqual(self.colaborador.nome, pseudonimo)
-        self.assertEqual(self.colaborador.email, f"{pseudonimo}@pseudonimizado.invalid")
+        # o e-mail é sempre gravado em minúsculas (RN-17); a matrícula, em maiúsculas
+        self.assertEqual(self.colaborador.email, f"{pseudonimo.lower()}@pseudonimizado.invalid")
         self.assertEqual(self.colaborador.cargo, "")
         self.assertFalse(self.colaborador.is_active)
         self.assertTrue(self.colaborador.pseudonimizado)
@@ -273,11 +274,11 @@ class ExpurgoReidentificacaoTestCase(TestCase):
 
     def setUp(self):
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Ana RH", password="123456",
+            matricula="T005", email="rh@nortex.com.br", nome="Ana RH", password="123456",
             grupo=Usuario.Grupo.RH,
         )
         self.colaborador = Usuario.objects.create_user(
-            email="maria@nortex.com.br", nome="Maria Souza", password="123456",
+            matricula="T006", email="maria@nortex.com.br", nome="Maria Souza", password="123456",
         )
         remover_colaborador(self.colaborador, self.rh)
         from contas.models import Reidentificacao

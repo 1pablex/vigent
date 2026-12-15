@@ -1,8 +1,10 @@
 """Identidade, organização e credenciais de acesso."""
+import re
 import secrets
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -17,6 +19,24 @@ class Departamento(models.Model):
 
     def __str__(self):
         return self.nome
+
+def normalizar_matricula(valor):
+    """Matrícula sem espaços e em maiúsculas (" ab 12 " vira "AB12")."""
+    return re.sub(r"\s+", "", str(valor or "")).upper()
+
+
+def matricula_no_formato(valor):
+    """Confere o formato de VIGENT["MATRICULA_FORMATO"]. A matrícula compõe o pseudônimo
+    colab<matrícula> e o e-mail do desligamento, por isso o formato é restrito."""
+    return re.fullmatch(settings.VIGENT["MATRICULA_FORMATO"], valor or "") is not None
+
+
+def validar_formato_matricula(valor):
+    """Validador do campo (Django Admin e full_clean)."""
+    if not matricula_no_formato(normalizar_matricula(valor)):
+        raise ValidationError("Matrícula em formato inválido: use letras, números e hífen, "
+                              "até 20 caracteres.")
+
 
 class UsuarioManager(BaseUserManager):
     """RN-17 - o endereço é sempre normalizado antes de gravar."""
@@ -54,7 +74,9 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         COLABORADOR = "COLABORADOR", "Colaborador"
         RH = "RH", "RH"
 
-    matricula = models.CharField(max_length=10, unique=True, editable=False)
+    # Matrícula original do colaborador na empresa, informada pelo RH no cadastro. Única
+    # (inclusive entre desligados, que a mantêm) e imutável depois de gravada.
+    matricula = models.CharField(max_length=20, unique=True, validators=[validar_formato_matricula])
     nome = models.CharField(max_length=120)
     email = models.EmailField(unique=True)
     cargo = models.CharField(max_length=80, blank=True)
@@ -78,10 +100,10 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     objects = UsuarioManager()
 
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ["nome"]
+    REQUIRED_FIELDS = ["nome", "matricula"]
 
     class Meta:
-        ordering = ["matricula"]
+        ordering = ["nome"]
         verbose_name_plural = "usuários"
 
     def __str__(self):
@@ -89,8 +111,7 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
 
     def save(self, *args, **kwargs):
         self.email = (self.email or "").strip().lower()
-        if not self.matricula:
-            self.matricula = self._proxima_matricula()
+        self._conferir_matricula(kwargs.get("update_fields"))
         # Rede de segurança: quem grava uma senha provisória sem informar a data (ex.: o
         # Admin) começa a contar o prazo agora. Nunca estende um prazo já em curso.
         if not self.senha_provisoria:
@@ -99,15 +120,23 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
             self.senha_provisoria_gerada_em = timezone.now()
         super().save(*args, **kwargs)
 
-    @staticmethod
-    def _proxima_matricula():
-        ultima = (
-            Usuario.objects.order_by("-matricula")
-            .values_list("matricula", flat=True)
-            .first()
-        )
-        proxima = (int(ultima) + 1) if ultima else 1
-        return f"{proxima:04d}"
+    def _conferir_matricula(self, update_fields):
+        """Matrícula obrigatória, no formato configurado e imutável depois de gravada.
+
+        A única correção possível (erro de digitação antes do primeiro acesso) é feita
+        por contas.services.corrigir_matricula, com auditoria, e não passa por aqui.
+        """
+        if update_fields is not None and "matricula" not in update_fields:
+            return
+        self.matricula = normalizar_matricula(self.matricula)
+        if not matricula_no_formato(self.matricula):
+            raise ValueError("Matrícula ausente ou em formato inválido.")
+        if self._state.adding:
+            return
+        gravada = (Usuario.objects.filter(pk=self.pk)
+                   .values_list("matricula", flat=True).first())
+        if gravada is not None and gravada != self.matricula:
+            raise ValueError("A matrícula não pode ser alterada.")
 
     @property
     def e_rh(self):
@@ -208,8 +237,8 @@ class Reidentificacao(models.Model):
     """Cofre de dados originais de colaboradores desligados (RN-35)."""
 
     usuario = models.OneToOneField(Usuario, on_delete=models.CASCADE, related_name="reidentificacao")
-    matricula = models.CharField(max_length=10)
-    pseudonimo = models.CharField(max_length=20)
+    matricula = models.CharField(max_length=20)
+    pseudonimo = models.CharField(max_length=25)   # colab + matrícula de até 20
     nome_original = models.CharField(max_length=120)
     email_original = models.EmailField()
     cargo_original = models.CharField(max_length=80, blank=True)

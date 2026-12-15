@@ -48,7 +48,8 @@ class CenarioIndicadores(TestCase):
 
         def usuario(email, dep=None, **extra):
             dados = {"senha_provisoria": False, "aceite_termo_vigente": True, **extra}
-            return Usuario.objects.create_user(email=email, nome=email.split("@")[0],
+            return Usuario.objects.create_user(matricula=email.split("@")[0].upper(), email=email,
+                                               nome=email.split("@")[0],
                                                password="senha-123", departamento=dep, **dados)
 
         self.rh = usuario("rh@nortex.com.br", grupo=Usuario.Grupo.RH)

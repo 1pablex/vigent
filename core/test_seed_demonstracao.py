@@ -94,7 +94,7 @@ class ProtecoesDaSeedTest(TestCase):
         self.assertFalse(Usuario.objects.filter(email__endswith="@nortex.com.br").exists())
 
     def test_email_para_dominio_invalid_nao_sai_pelo_brevo(self):
-        usuario = Usuario.objects.create_user(email="teste@exemplo.invalid", nome="Teste")
+        usuario = Usuario.objects.create_user(matricula="T001", email="teste@exemplo.invalid", nome="Teste")
         curso = Curso.objects.create(nome="LGPD", categoria="X")
 
         with patch("core.correio.Brevo") as brevo:

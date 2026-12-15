@@ -21,7 +21,7 @@ class AutenticacaoTestCase(TestCase):
         self.addCleanup(patch.stopall)
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.colaborador = Usuario.objects.create_user(
-            email="teste@nortex.com.br", nome="Colaborador Teste",
+            matricula="T001", email="teste@nortex.com.br", nome="Colaborador Teste",
             password="senha-correta-123", cargo="Analista",
             departamento=self.departamento, senha_provisoria=False,
         )
@@ -68,7 +68,7 @@ class AutenticacaoTestCase(TestCase):
 
     def test_rn27_senha_provisoria_redireciona_para_definir_senha(self):
         Usuario.objects.create_user(
-            email="novo@nortex.com.br", nome="Novo Colaborador",
+            matricula="T002", email="novo@nortex.com.br", nome="Novo Colaborador",
             password="Provisoria@2026", cargo="Estagiário",
             departamento=self.departamento, senha_provisoria=True,
         )
@@ -79,7 +79,7 @@ class AutenticacaoTestCase(TestCase):
 
     def test_rn27_middleware_bloqueia_outras_paginas_com_senha_provisoria(self):
         Usuario.objects.create_user(
-            email="preso@nortex.com.br", nome="Preso",
+            matricula="T003", email="preso@nortex.com.br", nome="Preso",
             password="Provisoria@2026", cargo="Estagiário",
             departamento=self.departamento, senha_provisoria=True,
         )
@@ -89,7 +89,7 @@ class AutenticacaoTestCase(TestCase):
 
     def test_rn27_definir_senha_libera_e_segue_para_aceite_do_termo(self):
         usuario = Usuario.objects.create_user(
-            email="troca@nortex.com.br", nome="Troca Senha",
+            matricula="T004", email="troca@nortex.com.br", nome="Troca Senha",
             password="Provisoria@2026", cargo="Estagiário",
             departamento=self.departamento, senha_provisoria=True,
         )
@@ -119,13 +119,13 @@ class MeusDadosTestCase(TestCase):
     def setUp(self):
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.colaborador = Usuario.objects.create_user(
-            email="dados@nortex.com.br", nome="Maria Souza",
+            matricula="T005", email="dados@nortex.com.br", nome="Maria Souza",
             password="senha-correta-123", cargo="Analista",
             departamento=self.departamento, senha_provisoria=False,
             aceite_termo_vigente=True,
         )
         self.outro = Usuario.objects.create_user(
-            email="outro@nortex.com.br", nome="Joao Lima",
+            matricula="T006", email="outro@nortex.com.br", nome="Joao Lima",
             password="senha-correta-123", cargo="Gerente",
             senha_provisoria=False, aceite_termo_vigente=True,
         )

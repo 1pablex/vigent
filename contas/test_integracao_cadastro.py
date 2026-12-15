@@ -22,10 +22,10 @@ class CadastroColaboradorIntegracaoTest(TestCase):
         self.addCleanup(patch.stopall)
         self.departamento = Departamento.objects.create(nome="Vendas")
         self.rh = Usuario.objects.create_user(
-            email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
+            matricula="T001", email="rh@nortex.com.br", nome="Rita RH", password="senha-123",
             grupo=Usuario.Grupo.RH, senha_provisoria=False, aceite_termo_vigente=True,
         )
-        self.dados = {"nome": "Carlos Pereira", "email": "  Carlos@Nortex.com.br ",
+        self.dados = {"matricula": " ntx-2001 ", "nome": "Carlos Pereira", "email": "  Carlos@Nortex.com.br ",
                       "cargo": "Vendedor", "departamento": self.departamento.id}
 
     def test_deve_cadastrar_colaborador_com_senha_provisoria(self):
@@ -38,7 +38,7 @@ class CadastroColaboradorIntegracaoTest(TestCase):
         # Assert (RN-15, RN-19)
         self.assertRedirects(resposta, reverse("core:rh_colaboradores"))
         novo = Usuario.objects.get(email="carlos@nortex.com.br")
-        self.assertTrue(novo.matricula)
+        self.assertEqual(novo.matricula, "NTX-2001")   # sem espaços e em maiúsculas
         self.assertTrue(novo.senha_provisoria)
         self.assertEqual(novo.departamento, self.departamento)
         self.assertEqual(novo.grupo, Usuario.Grupo.COLABORADOR)
@@ -62,7 +62,7 @@ class CadastroColaboradorIntegracaoTest(TestCase):
     def test_colaborador_nao_pode_cadastrar(self):
         # Arrange
         colaborador = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T002", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             senha_provisoria=False, aceite_termo_vigente=True,
         )
         self.client.force_login(colaborador)
@@ -107,7 +107,7 @@ class AceiteTermoIntegracaoTest(TestCase):
 
     def setUp(self):
         self.colaborador = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
+            matricula="T003", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-123",
             senha_provisoria=False,
         )
         self.client.force_login(self.colaborador)

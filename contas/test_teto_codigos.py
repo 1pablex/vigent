@@ -24,7 +24,7 @@ class TetoDeCodigosTest(TestCase):
         self.enviar_redefinicao = patch("contas.services.enviar_codigo_redefinicao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password=SENHA,
+            matricula="T001", email="ana@nortex.com.br", nome="Ana Colaboradora", password=SENHA,
             senha_provisoria=False, aceite_termo_vigente=True)
 
     def gerar_codigos(self, quantidade, ha):

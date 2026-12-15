@@ -38,24 +38,25 @@ class Command(BaseCommand):
             if criado:
                 self.stdout.write(f"Departamento criado: {nome}")
 
-        # (email, nome, cargo, departamento, grupo, senha, senha_provisoria)
+        # (matrícula fictícia, email, nome, cargo, departamento, grupo, senha, senha_provisoria)
         usuarios = [
-            ("ricardo.lima@nortex.com.br", "Ricardo Lima", "Coordenador de RH",
+            ("NTX-0001", "ricardo.lima@nortex.com.br", "Ricardo Lima", "Coordenador de RH",
              "Recursos Humanos", Usuario.Grupo.RH, "123456", False),
-            ("fernanda.lima@nortex.com.br", "Fernanda Lima", "Analista de Vendas",
+            ("NTX-0002", "fernanda.lima@nortex.com.br", "Fernanda Lima", "Analista de Vendas",
              "Vendas", Usuario.Grupo.COLABORADOR, "123456", False),
-            ("bruno.tavares@nortex.com.br", "Bruno Tavares", "Técnico de Sala Limpa",
+            ("NTX-0003", "bruno.tavares@nortex.com.br", "Bruno Tavares", "Técnico de Sala Limpa",
              "Sala Limpa", Usuario.Grupo.COLABORADOR, "Nortex@2026", True),
         ]
 
-        for email, nome, cargo, dep_nome, grupo, senha, provisoria in usuarios:
-            if Usuario.objects.filter(email=email).exists():
+        for matricula, email, nome, cargo, dep_nome, grupo, senha, provisoria in usuarios:
+            if Usuario.objects.filter(email=email).exists() or Usuario.objects.filter(
+                    matricula=matricula).exists():
                 self.stdout.write(f"Já existe, pulando: {email}")
                 continue
             if not senha_fixa:
                 senha, provisoria = gerar_senha_provisoria(), True
             usuario = Usuario.objects.create_user(
-                email=email, nome=nome, password=senha, cargo=cargo,
+                matricula=matricula, email=email, nome=nome, password=senha, cargo=cargo,
                 departamento=deps[dep_nome], grupo=grupo,
                 senha_provisoria=provisoria,
                 senha_provisoria_gerada_em=timezone.now() if provisoria else None,

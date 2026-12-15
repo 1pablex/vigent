@@ -5,10 +5,11 @@
 <div class="head">
   {% if colaborador %}
   <div><h1>Editar colaborador</h1>
-    <div class="sub">Matrícula <span class="mono">{{ colaborador.matricula }}</span>. A matrícula não pode ser alterada.</div></div>
+    <div class="sub">Matrícula <span class="mono">{{ colaborador.matricula }}</span>.
+      {% if pode_corrigir_matricula %}Pode ser corrigida só até o primeiro acesso do colaborador.{% else %}A matrícula não pode ser alterada.{% endif %}</div></div>
   {% else %}
   <div><h1>Cadastrar colaborador</h1>
-    <div class="sub">A matrícula é atribuída automaticamente, por ordem de cadastro, e não pode ser alterada depois.</div></div>
+    <div class="sub">Informe a matrícula do colaborador no cadastro oficial do RH. Depois do primeiro acesso ela não pode mais ser alterada.</div></div>
   {% endif %}
     <a class="btn btn-ghost" href="{% url 'core:rh_colaboradores' %}">← Voltar</a>
 </div>
@@ -20,8 +21,16 @@
   <form method="post">
     {% csrf_token %}
     <div class="g2" style="margin-bottom:0">
+      <div class="field"><div class="q-lbl">Matrícula</div>
+        {% if colaborador %}
+          {# só leitura: a view ignora qualquer matrícula enviada na edição #}
+          <input class="txt mono" value="{{ colaborador.matricula }}" readonly disabled>
+        {% else %}
+          <input class="txt mono" name="matricula" value="{{ valores.matricula }}" maxlength="20"
+                 placeholder="Ex.: NTX-1024" required autofocus>
+        {% endif %}</div>
       <div class="field"><div class="q-lbl">Nome completo</div>
-        <input class="txt" name="nome" value="{{ valores.nome }}" placeholder="Nome e sobrenome" autofocus></div>
+        <input class="txt" name="nome" value="{{ valores.nome }}" placeholder="Nome e sobrenome"{% if colaborador %} autofocus{% endif %}></div>
       <div class="field"><div class="q-lbl">E-mail corporativo</div>
         <input class="txt" name="email" value="{{ valores.email }}" placeholder="nome.sobrenome@nortex.com.br"></div>
       <div class="field"><div class="q-lbl">Cargo</div>
@@ -67,5 +76,21 @@
     </div>
   </form>
 </div>
+
+{% if pode_corrigir_matricula %}
+<div class="card">
+  <h2 style="margin-top:0">Corrigir matrícula</h2>
+  <p class="sub" style="margin:0 0 12px">Só para erro de digitação, enquanto o colaborador ainda não fez o
+    primeiro acesso. A correção fica registrada na auditoria com a matrícula anterior e a nova.</p>
+  <form method="post" action="{% url 'contas:corrigir_matricula' colaborador.pk %}"
+        style="display:flex;gap:9px;flex-wrap:wrap;align-items:center"
+        data-confirmar="Corrigir a matrícula {{ colaborador.matricula }}? Depois do primeiro acesso não será possível alterar de novo.">
+    {% csrf_token %}
+    <input class="txt mono" name="matricula" maxlength="20" placeholder="Matrícula correta" required
+           style="max-width:240px">
+    <button class="btn btn-ghost">Corrigir matrícula</button>
+  </form>
+</div>
+{% endif %}
 
 {% endblock %}

@@ -23,8 +23,8 @@ Usuario = get_user_model()
 class CodigoGuardadoComoHmacTest(TestCase):
 
     def setUp(self):
-        self.ana = Usuario.objects.create_user(email="ana@exemplo.invalid", nome="Ana", password="x")
-        self.bia = Usuario.objects.create_user(email="bia@exemplo.invalid", nome="Bia", password="x")
+        self.ana = Usuario.objects.create_user(matricula="T001", email="ana@exemplo.invalid", nome="Ana", password="x")
+        self.bia = Usuario.objects.create_user(matricula="T002", email="bia@exemplo.invalid", nome="Bia", password="x")
 
     def test_banco_guarda_so_o_hmac(self):
         registro, codigo = gerar_codigo_verificacao(self.ana)
@@ -70,7 +70,7 @@ class CodigoGuardadoComoHmacTest(TestCase):
 class CredencialMascaradaNaAuditoriaTest(TestCase):
 
     def setUp(self):
-        self.ana = Usuario.objects.create_user(email="ana@empresa.com.br", nome="Ana", password="x")
+        self.ana = Usuario.objects.create_user(matricula="T003", email="ana@empresa.com.br", nome="Ana", password="x")
 
     def enviar(self, funcao, segredo):
         with patch("core.correio.Brevo") as brevo:

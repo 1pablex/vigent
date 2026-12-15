@@ -19,7 +19,7 @@ class SenhaMinimaPrimeiroAcessoTest(TestCase):
 
     def setUp(self):
         self.usuario = Usuario.objects.create_user(
-            email="novo@nortex.com.br", nome="Novo Colaborador", password="Provisoria@2026",
+            matricula="T001", email="novo@nortex.com.br", nome="Novo Colaborador", password="Provisoria@2026",
             senha_provisoria=True)
         self.client.force_login(self.usuario)
 
@@ -50,7 +50,7 @@ class SenhaMinimaRedefinicaoTest(TestCase):
         enviar = patch("contas.services.enviar_codigo_redefinicao").start()
         self.addCleanup(patch.stopall)
         self.usuario = Usuario.objects.create_user(
-            email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",
+            matricula="T002", email="ana@nortex.com.br", nome="Ana Colaboradora", password="senha-antiga-123",
             senha_provisoria=False, aceite_termo_vigente=True)
         self.client.post(reverse("contas:esqueci_senha"), {"email": "ana@nortex.com.br"})
         self.codigo = enviar.call_args.args[1]
@@ -77,7 +77,7 @@ class LinkDoSiteNosEmailsTest(TestCase):
 
     def setUp(self):
         self.usuario = Usuario.objects.create_user(
-            email="link@exemplo.invalid", nome="Teste Link", password="qualquer-123")
+            matricula="T003", email="link@exemplo.invalid", nome="Teste Link", password="qualquer-123")
 
     def test_primeiro_acesso_traz_o_link_de_login(self):
         enviar_primeiro_acesso(self.usuario, "Provisoria@2026")
