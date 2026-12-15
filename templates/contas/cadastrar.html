@@ -93,4 +93,18 @@
 </div>
 {% endif %}
 
+{% if usa_aplicativo %}
+<div class="card">
+  <h2 style="margin-top:0">Autenticação em duas etapas</h2>
+  <p class="sub" style="margin:0 0 12px">O colaborador entra com o código do aplicativo autenticador. Se ele perdeu o
+    acesso ao aplicativo (celular perdido ou trocado), resete: o próximo login volta a usar o código por e-mail e
+    ele pode ativar o aplicativo de novo em Meus dados. O reset fica registrado na auditoria.</p>
+  <form method="post" action="{% url 'contas:resetar_autenticador' colaborador.pk %}"
+        data-confirmar="Resetar a autenticação em duas etapas da matrícula {{ colaborador.matricula }}? Confirme antes a identidade do colaborador.">
+    {% csrf_token %}
+    <button class="btn btn-ghost">Resetar aplicativo autenticador</button>
+  </form>
+</div>
+{% endif %}
+
 {% endblock %}

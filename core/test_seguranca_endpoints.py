@@ -20,7 +20,7 @@ from django.utils import timezone
 from auditoria.models import LogSistema, RegistroAcesso
 from avaliacoes.models import Alternativa, AvaliacaoReacao, Prova, Questao
 from certificacao.models import Certificado
-from contas.models import CodigoVerificacao, Departamento, TermoUso
+from contas.models import AutenticadorTOTP, CodigoVerificacao, Departamento, TermoUso
 from treinamentos.models import Aula, Curso, CursoDepartamento, Presenca, ProgressoAula, SlideAula
 
 Usuario = get_user_model()
@@ -38,6 +38,7 @@ PROTEGIDAS = {
     "core:rh_dashboard": 0,
     "contas:definir_senha": 0, "contas:cadastrar": 0, "contas:aceitar_termo": 0,
     "contas:meus_dados": 0, "contas:editar": 1, "contas:corrigir_matricula": 1,
+    "contas:totp_ativar": 0, "contas:totp_desativar": 0, "contas:resetar_autenticador": 1,
     "treinamentos:inicio": 0, "treinamentos:abrir": 1, "treinamentos:curso": 1,
     "avaliacoes:reacao": 1, "avaliacoes:prova": 1,
     "certificacao:meus": 0, "certificacao:ver": 1,
@@ -53,7 +54,7 @@ SOMENTE_RH = [
     "core:rh_colaboradores", "core:rh_remover", "core:rh_reenviar_senha", "core:rh_auditoria",
     "core:rh_conformidade",
     "core:rh_reciclagem", "core:rh_dashboard", "contas:cadastrar", "contas:editar",
-    "contas:corrigir_matricula",
+    "contas:corrigir_matricula", "contas:resetar_autenticador",
     "cursos_rh:lista", "cursos_rh:novo", "cursos_rh:editar", "cursos_rh:aula_nova",
     "cursos_rh:aula_editar", "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
     "cursos_rh:slide_editar", "cursos_rh:slide_excluir", "cursos_rh:questao_nova",
@@ -123,6 +124,8 @@ class CenarioSeguranca(TestCase):
         Alternativa.objects.create(questao=self.questao, letra="A", texto="Certa", correta=True)
         Alternativa.objects.create(questao=self.questao, letra="B", texto="Errada")
         ProgressoAula.objects.create(usuario=self.outro, aula=self.aula, concluida=True)
+        # Bruno usa o aplicativo autenticador: o reset do RH não pode vazar para outros perfis
+        AutenticadorTOTP.objects.create(usuario=self.outro, segredo_cifrado="cifrado")
         self.certificado_outro = Certificado.objects.create(
             usuario=self.outro, curso=self.curso, nota_prova=9, versao_curso=1,
             data_emissao="2026-01-10", data_validade="2027-01-10")
@@ -132,6 +135,7 @@ class CenarioSeguranca(TestCase):
         return {
             "core:rh_remover": [self.outro.id], "contas:editar": [self.outro.id],
             "core:rh_reenviar_senha": [self.outro.id], "contas:corrigir_matricula": [self.outro.id],
+            "contas:resetar_autenticador": [self.outro.id],
             "core:rh_reciclagem": [self.outro.id, self.curso.id],
             "treinamentos:abrir": [self.curso.id], "treinamentos:curso": [self.curso.id],
             "avaliacoes:reacao": [self.curso.id], "avaliacoes:prova": [self.curso.id],
@@ -166,6 +170,7 @@ class CenarioSeguranca(TestCase):
             "progressos": ProgressoAula.objects.count(),
             "nome_curso": Curso.objects.get(pk=self.curso.pk).nome,
             "versoes_termo": TermoUso.objects.count(),
+            "autenticadores": AutenticadorTOTP.objects.count(),
         }
 
 
@@ -307,7 +312,7 @@ class AcoesDestrutivasSoViaPostTest(CenarioSeguranca):
         self.client.force_login(self.rh)
         antes = self.estado()
         for rota in ("core:rh_remover", "core:rh_reenviar_senha", "contas:corrigir_matricula",
-                     "core:rh_reciclagem",
+                     "core:rh_reciclagem", "contas:totp_desativar", "contas:resetar_autenticador",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_excluir",
                      "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
@@ -327,6 +332,7 @@ class ProtecaoCsrfTest(CenarioSeguranca):
         antes = self.estado()
         for rota in ("contas:cadastrar", "contas:editar", "core:rh_remover", "core:rh_reciclagem",
                      "core:rh_reenviar_senha", "contas:corrigir_matricula", "core:rh_conformidade",
+                     "contas:totp_ativar", "contas:totp_desativar", "contas:resetar_autenticador",
                      "cursos_rh:novo", "cursos_rh:editar",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
                      "cursos_rh:slide_excluir", "cursos_rh:questao_excluir"):

@@ -19,8 +19,11 @@ from django.utils import timezone
 
 from auditoria.models import EmailEnviado, LogSistema, RegistroAcesso
 from auditoria.services import registrar, registrar_acesso
+from contas.autenticador import passo_do_codigo
+from contas.cifra import CifraIndisponivelError, cifra_disponivel, cifrar, recifrar
 from contas.models import (
     AceiteTermo,
+    AutenticadorTOTP,
     CodigoVerificacao,
     Departamento,
     Reidentificacao,
@@ -533,6 +536,145 @@ def erro_de_codigo(pendente, usuario, ip, como_pedir_outro):
     return f"Código incorreto. Tentativas restantes: {limite - pendente.tentativas_erradas}."
 
 
+#2FA por aplicativo autenticador (TOTP)
+def autenticador_de(usuario):
+    """O aplicativo autenticador ativo da conta, ou None."""
+    return AutenticadorTOTP.objects.filter(usuario=usuario).first()
+
+
+def totp_disponivel():
+    """A ativação depende das chaves de TOTP_CHAVES; sem elas, ninguém ativa."""
+    return cifra_disponivel()
+
+
+def usa_aplicativo(usuario):
+    """Cada usuário escolhe um meio só: com o aplicativo ativo, o segundo fator do login
+    vem dele e o código por e-mail não vale para a conta."""
+    return autenticador_de(usuario) is not None
+
+
+def ativar_autenticador(usuario, segredo, digitado, ip=None):
+    """Grava o aplicativo depois que o usuário digita um código válido do segredo que
+    acabou de escanear. Devolve a mensagem de erro, ou None quando ativou.
+
+    O passo do código usado na ativação já conta como usado: o mesmo código não vale
+    no login logo em seguida.
+    """
+    if autenticador_de(usuario) is not None:
+        return "A autenticação em duas etapas já está ativa."
+    passo = passo_do_codigo(segredo, digitado)
+    if passo is None:
+        return "Código incorreto. Confira o código mostrado no aplicativo e tente de novo."
+    try:
+        with transaction.atomic():
+            AutenticadorTOTP.objects.create(usuario=usuario, segredo_cifrado=cifrar(segredo),
+                                            ultimo_passo=passo)
+    except IntegrityError:   # dois envios simultâneos: o primeiro já ativou
+        return "A autenticação em duas etapas já está ativa."
+    registrar(LogSistema.Nivel.INFO, "Autenticação em duas etapas ativada",
+              f"Aplicativo autenticador ativado por {usuario.email}", usuario, ip)
+    return None
+
+
+def verificar_codigo_aplicativo(usuario, digitado, ip=None):
+    """Confere o código do aplicativo no login. Devolve a mensagem de erro, ou None.
+
+    Recusa código reutilizado (mesmo passo de tempo ou anterior ao último aceito) e, após
+    TOTP_MAX_TENTATIVAS erros, bloqueia o aplicativo por TOTP_BLOQUEIO_MIN minutos.
+    """
+    autenticador = autenticador_de(usuario)
+    if autenticador is None:
+        return "A autenticação pelo aplicativo não está ativa."
+    maximo = settings.VIGENT["TOTP_MAX_TENTATIVAS"]
+    minutos = settings.VIGENT["TOTP_BLOQUEIO_MIN"]
+    bloqueio = (f"Código do aplicativo bloqueado após {maximo} tentativas incorretas. Tente de "
+                f"novo em até {minutos} minutos.")
+    if autenticador.bloqueado:
+        return bloqueio
+    try:
+        segredo = autenticador.segredo
+    except CifraIndisponivelError:
+        registrar(LogSistema.Nivel.ERRO, "Aplicativo autenticador indisponível",
+                  f"Segredo de {usuario.email} não pôde ser decifrado: confira TOTP_CHAVES",
+                  usuario, ip)
+        return "Não foi possível conferir o código do aplicativo agora. Procure o setor de RH."
+
+    passo = passo_do_codigo(segredo, digitado, ultimo_passo=autenticador.ultimo_passo)
+    if passo is not None and autenticador.consumir_passo(passo):
+        return None
+    reutilizado = passo is not None or passo_do_codigo(segredo, digitado) is not None
+    if autenticador.registrar_erro():
+        registrar(LogSistema.Nivel.WARN, "Aplicativo autenticador bloqueado",
+                  f"{maximo} códigos incorretos para {usuario.email}; bloqueado por "
+                  f"{minutos} min", usuario, ip)
+        return bloqueio
+    restantes = f"Tentativas restantes: {autenticador.tentativas_restantes}."
+    if reutilizado:
+        return f"Este código já foi usado. Aguarde o próximo código no aplicativo. {restantes}"
+    return f"Código incorreto. {restantes}"
+
+
+def desativar_autenticador(usuario, senha="", codigo="", ip=None):
+    """Desliga o aplicativo, confirmando com a senha atual ou com um código válido.
+
+    Devolve a mensagem de erro, ou None quando desativou.
+    """
+    if autenticador_de(usuario) is None:
+        return "A autenticação em duas etapas não está ativa."
+    if senha:
+        if not usuario.check_password(senha):
+            registrar(LogSistema.Nivel.WARN, "Desativação do 2FA recusada",
+                      f"Senha incorreta ao desativar o aplicativo de {usuario.email}", usuario, ip)
+            return "Senha incorreta."
+        confirmado_por = "senha"
+    elif codigo:
+        erro = verificar_codigo_aplicativo(usuario, codigo, ip)
+        if erro:
+            return erro
+        confirmado_por = "código do aplicativo"
+    else:
+        return "Informe a senha atual ou um código do aplicativo."
+    AutenticadorTOTP.objects.filter(usuario=usuario).delete()
+    registrar(LogSistema.Nivel.WARN, "Autenticação em duas etapas desativada",
+              f"Aplicativo autenticador desativado por {usuario.email}; confirmado por "
+              f"{confirmado_por}", usuario, ip)
+    return None
+
+
+def resetar_autenticador(colaborador, resetado_por, ip=None):
+    """O RH desliga o aplicativo de quem perdeu o acesso a ele (celular perdido ou trocado):
+    o login da conta volta a usar o código por e-mail. Devolve a mensagem de erro, ou None.
+    """
+    if not AutenticadorTOTP.objects.filter(usuario=colaborador).delete()[0]:
+        return "Este colaborador não usa o aplicativo autenticador."
+    registrar(LogSistema.Nivel.WARN, "Autenticação em duas etapas resetada pelo RH",
+              f"Matrícula {colaborador.matricula} ({colaborador.email}): aplicativo autenticador "
+              "desligado; o login volta a usar o código por e-mail", resetado_por, ip)
+    return None
+
+
+def rotacionar_chaves_totp():
+    """Cifra de novo todos os segredos com a chave atual (a primeira de TOTP_CHAVES).
+
+    Depois disso a chave antiga pode sair da lista. Devolve (recifrados, falhas): falha é
+    segredo que nenhuma chave da lista decifra (a conta passa a entrar pelo e-mail).
+    """
+    recifrados, falhas = 0, []
+    for autenticador in AutenticadorTOTP.objects.select_related("usuario"):
+        try:
+            novo = recifrar(autenticador.segredo_cifrado)
+        except CifraIndisponivelError:
+            falhas.append(autenticador.usuario.email)
+            continue
+        AutenticadorTOTP.objects.filter(pk=autenticador.pk).update(segredo_cifrado=novo)
+        recifrados += 1
+    registrar(LogSistema.Nivel.WARN if falhas else LogSistema.Nivel.OK,
+              "Chaves do aplicativo autenticador trocadas",
+              f"{recifrados} segredo(s) cifrado(s) com a chave atual; {len(falhas)} sem chave "
+              "válida", None)
+    return recifrados, falhas
+
+
 #RN-33 termo de uso versionado
 def registrar_aceite(usuario, ip=None):
     """Grava o aceite da versão vigente. Devolve o aceite (o já existente, se houver)."""
@@ -615,6 +757,7 @@ def remover_colaborador(usuario, registrado_por):
     usuario.set_unusable_password()
     usuario.save()
     CodigoVerificacao.objects.filter(usuario=usuario).delete()
+    AutenticadorTOTP.objects.filter(usuario=usuario).delete()
 
     # O detalhe do log não leva o nome original, senão a pseudonimização seria inócua.
     registrar(LogSistema.Nivel.WARN, "Colaborador removido",

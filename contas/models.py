@@ -1,6 +1,7 @@
 """Identidade, organização e credenciais de acesso."""
 import re
 import secrets
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
@@ -8,6 +9,8 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
+
+from contas.cifra import decifrar
 
 
 class Departamento(models.Model):
@@ -306,3 +309,65 @@ class CodigoVerificacao(models.Model):
          .filter(pk=self.pk, tentativas_erradas__lt=settings.VIGENT["MAX_TENTATIVAS_CODIGO"])
          .update(tentativas_erradas=models.F("tentativas_erradas") + 1))
         self.refresh_from_db(fields=["tentativas_erradas"])
+
+
+class AutenticadorTOTP(models.Model):
+    """Segundo fator por aplicativo autenticador (TOTP).
+
+    O segredo fica cifrado com as chaves de TOTP_CHAVES (contas/cifra.py). O código de 6
+    dígitos não é gravado: é calculado na hora a partir do segredo e do relógio. Do último
+    código aceito fica só o número do passo de tempo, para o mesmo código não valer de novo.
+    """
+
+    usuario = models.OneToOneField(Usuario, on_delete=models.CASCADE, related_name="autenticador")
+    segredo_cifrado = models.TextField(editable=False)
+    ativado_em = models.DateTimeField(auto_now_add=True)
+    ultimo_passo = models.BigIntegerField(null=True, blank=True, editable=False)
+    tentativas_erradas = models.PositiveSmallIntegerField(default=0)
+    bloqueado_ate = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "aplicativo autenticador"
+        verbose_name_plural = "aplicativos autenticadores"
+
+    def __str__(self):
+        return f"Aplicativo autenticador de {self.usuario}"
+
+    @property
+    def segredo(self):
+        """Segredo em texto, só na memória. Levanta CifraIndisponivelError sem a chave."""
+        return decifrar(self.segredo_cifrado)
+
+    @property
+    def bloqueado(self):
+        return self.bloqueado_ate is not None and timezone.now() < self.bloqueado_ate
+
+    @property
+    def tentativas_restantes(self):
+        return max(0, settings.VIGENT["TOTP_MAX_TENTATIVAS"] - self.tentativas_erradas)
+
+    def consumir_passo(self, passo):
+        """Marca o passo como usado, zerando os erros. Devolve False se outro pedido já
+        usou este passo ou um posterior (o UPDATE condicional resolve a corrida)."""
+        usou = (AutenticadorTOTP.objects
+                .filter(pk=self.pk)
+                .filter(models.Q(ultimo_passo__isnull=True) | models.Q(ultimo_passo__lt=passo))
+                .update(ultimo_passo=passo, tentativas_erradas=0, bloqueado_ate=None))
+        if usou:
+            self.ultimo_passo, self.tentativas_erradas, self.bloqueado_ate = passo, 0, None
+        return bool(usou)
+
+    def registrar_erro(self):
+        """Conta um código errado. Ao atingir TOTP_MAX_TENTATIVAS, bloqueia o aplicativo por
+        TOTP_BLOQUEIO_MIN minutos e zera a contagem. Devolve True quando bloqueou agora."""
+        with transaction.atomic():
+            atual = AutenticadorTOTP.objects.select_for_update().get(pk=self.pk)
+            atual.tentativas_erradas += 1
+            bloqueou = atual.tentativas_erradas >= settings.VIGENT["TOTP_MAX_TENTATIVAS"]
+            if bloqueou:
+                atual.tentativas_erradas = 0
+                atual.bloqueado_ate = timezone.now() + timedelta(
+                    minutes=settings.VIGENT["TOTP_BLOQUEIO_MIN"])
+            atual.save(update_fields=["tentativas_erradas", "bloqueado_ate"])
+        self.tentativas_erradas, self.bloqueado_ate = atual.tentativas_erradas, atual.bloqueado_ate
+        return bloqueou

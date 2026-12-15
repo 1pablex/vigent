@@ -18,6 +18,13 @@ from django.utils.safestring import mark_safe
 
 from auditoria.models import LogSistema
 from auditoria.services import registrar, registrar_acesso
+from contas.autenticador import (
+    chave_legivel,
+    endereco_de_configuracao,
+    gerar_segredo,
+    qr_code_svg,
+)
+from contas.cifra import CifraIndisponivelError, cifrar, decifrar
 from contas.decorators import rh_obrigatorio
 from contas.limites import (
     email_digitado,
@@ -31,6 +38,8 @@ from contas.rede import ip_do_cliente
 from contas.services import (
     MENSAGEM_REENVIO_INDISPONIVEL,
     alterar_colaborador,
+    ativar_autenticador,
+    autenticador_de,
     bloqueado_por_forca_bruta,
     codigo_pendente,
     confirmar_codigo,
@@ -38,6 +47,7 @@ from contas.services import (
     corrigir_matricula,
     criar_colaborador,
     definir_senha_definitiva,
+    desativar_autenticador,
     enviar_codigo_login,
     erro_de_codigo,
     mensagem_teto,
@@ -48,10 +58,14 @@ from contas.services import (
     reenviar_codigo_login,
     registrar_aceite,
     remover_colaborador,
+    resetar_autenticador,
     senha_minima,
     solicitar_redefinicao,
+    totp_disponivel,
+    usa_aplicativo,
     validar_colaborador,
     valor_legivel,
+    verificar_codigo_aplicativo,
 )
 from contas.services import reenviar_senha_provisoria as servico_reenviar_senha_provisoria
 from contas.sessao import marcar_sessao_ativa
@@ -137,19 +151,48 @@ def tela_login(request):
                       f"{usuario.nome} - grupo {usuario.get_grupo_display()}; "
                       f"2FA dispensado no primeiro acesso", usuario, ip)
             return redirect("contas:definir_senha")
+        elif usa_aplicativo(usuario):
+            # 2FA pelo aplicativo autenticador: nenhum e-mail é enviado
+            registrar(LogSistema.Nivel.INFO, "Aguardando código do aplicativo",
+                      f"Senha correta para {usuario.email}; segundo fator pelo aplicativo "
+                      "autenticador", ip=ip)
+            return _ir_para_segundo_fator(request, usuario)
         elif espera := enviar_codigo_login(usuario, ip):
             erro = mensagem_teto(espera)   # teto de códigos: nada é enviado
         else:
-            request.session["pre_2fa_usuario_id"] = usuario.id
-            # para onde voltar depois do código (ex.: o Django Admin); só destino interno
-            destino = _destino_seguro(request, request.GET.get("next"))
-            if destino:
-                request.session["destino_pos_login"] = destino
-            else:
-                request.session.pop("destino_pos_login", None)
-            return redirect("contas:verificar_codigo")
+            return _ir_para_segundo_fator(request, usuario)
 
     return render(request, "contas/login.html", {"erro": erro})
+
+
+def _ir_para_segundo_fator(request, usuario):
+    """Senha certa: guarda quem aguarda o segundo fator e para onde voltar depois."""
+    request.session["pre_2fa_usuario_id"] = usuario.id
+    # para onde voltar depois do código (ex.: o Django Admin); só destino interno
+    destino = _destino_seguro(request, request.GET.get("next"))
+    if destino:
+        request.session["destino_pos_login"] = destino
+    else:
+        request.session.pop("destino_pos_login", None)
+    return redirect("contas:verificar_codigo")
+
+
+def _concluir_login(request, usuario, via_aplicativo=False):
+    """Segundo fator confirmado: abre a sessão, registra e segue para o destino."""
+    del request.session["pre_2fa_usuario_id"]
+    destino = request.session.pop("destino_pos_login", None)
+    login(request, usuario)
+    ip = ip_do_cliente(request)
+    registrar_acesso(
+        identificacao=usuario.email, evento="Login realizado",
+        grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
+    detalhe = f"{usuario.nome} - grupo {usuario.get_grupo_display()}"
+    if via_aplicativo:
+        detalhe += "; código do aplicativo autenticador"
+    registrar(LogSistema.Nivel.INFO, "Login realizado", detalhe, usuario, ip)
+    if usuario.senha_provisoria:
+        return redirect("contas:definir_senha")
+    return redirect(destino or "core:inicio")
 
 CHAVE_MARCA_REENVIO = "reenvio_provisoria"
 
@@ -290,6 +333,7 @@ def editar_colaborador(request, usuario_id):
         "colaborador": colaborador,
         "propria_conta": propria_conta,
         "pode_corrigir_matricula": pode_corrigir_matricula(colaborador),
+        "usa_aplicativo": usa_aplicativo(colaborador),
         "departamentos": Departamento.objects.all(),
         "grupos": Usuario.Grupo.choices,
         "valores": valores,
@@ -312,10 +356,26 @@ def corrigir_matricula_colaborador(request, usuario_id):
         messages.success(request, f"Matrícula corrigida de {anterior} para {colaborador.matricula}.")
     return redirect("contas:editar", usuario_id)
 
+@rh_obrigatorio
+def resetar_autenticador_colaborador(request, usuario_id):
+    """O RH desliga o aplicativo autenticador de quem perdeu o acesso a ele."""
+    if request.method != "POST":
+        return redirect("contas:editar", usuario_id)
+
+    colaborador = get_object_or_404(Usuario, pk=usuario_id)
+    erro = resetar_autenticador(colaborador, request.user, ip_do_cliente(request))
+    if erro:
+        messages.error(request, erro)
+    else:
+        messages.success(request, f"Autenticação em duas etapas da matrícula {colaborador.matricula} "
+                                  "resetada. O próximo login usa o código por e-mail.")
+    return redirect("contas:editar", usuario_id)
+
 @login_not_required
 @limitar("verificar_codigo", identificador=usuario_em_verificacao)
 def verificar_codigo(request):
-    """RF-21, RN-25 - segundo fator por código enviado por e-mail."""
+    """RF-21, RN-25 - segundo fator: código do aplicativo autenticador, para quem o ativou,
+    ou código enviado por e-mail, para os demais. Cada conta usa um meio só."""
     usuario_id = request.session.get("pre_2fa_usuario_id")
     if not usuario_id:
         return redirect("contas:login")
@@ -324,34 +384,33 @@ def verificar_codigo(request):
         del request.session["pre_2fa_usuario_id"]
         return redirect("contas:login")
 
+    pelo_aplicativo = usa_aplicativo(usuario)
     erro = None
+    ip = ip_do_cliente(request)
     if request.method == "POST":
-        if "reenviar" in request.POST:
-            erro = reenviar_codigo_login(usuario, ip_do_cliente(request))
+        if pelo_aplicativo:
+            if "reenviar" in request.POST:   # quem escolheu o aplicativo não recebe por e-mail
+                erro = ("Sua conta usa o aplicativo autenticador: o código não é enviado por "
+                        "e-mail. Sem acesso ao aplicativo, procure o setor de RH.")
+            else:
+                erro = verificar_codigo_aplicativo(usuario, request.POST.get("codigo"), ip)
+                if erro is None:
+                    return _concluir_login(request, usuario, via_aplicativo=True)
+        elif "reenviar" in request.POST:
+            erro = reenviar_codigo_login(usuario, ip)
             if erro is None:
                 messages.success(request, "Um novo código foi enviado.")
         else:
             digitado = (request.POST.get("codigo") or "").strip()
             pendente = codigo_pendente(usuario)
             if confirmar_codigo(pendente, digitado):
-                del request.session["pre_2fa_usuario_id"]
-                destino = request.session.pop("destino_pos_login", None)
-                login(request, usuario)
-                ip = ip_do_cliente(request)
-                registrar_acesso(
-                    identificacao=usuario.email, evento="Login realizado",
-                    grupo=usuario.get_grupo_display(), ip=ip, resultado="Autorizado")
-                registrar(LogSistema.Nivel.INFO, "Login realizado",
-                          f"{usuario.nome} - grupo {usuario.get_grupo_display()}",
-                          usuario, ip)
-                if usuario.senha_provisoria:
-                    return redirect("contas:definir_senha")
-                return redirect(destino or "core:inicio")
-            else:
-                erro = erro_de_codigo(pendente, usuario, ip_do_cliente(request),
-                                      'Clique em "Reenviar código" para receber outro.')
+                return _concluir_login(request, usuario)
+            erro = erro_de_codigo(pendente, usuario, ip,
+                                  'Clique em "Reenviar código" para receber outro.')
 
-    return render(request, "contas/verificar_codigo.html", {"erro": erro, "email": usuario.email})
+    return render(request, "contas/verificar_codigo.html", {
+        "erro": erro, "email": usuario.email, "pelo_aplicativo": pelo_aplicativo,
+    })
 
 @login_not_required
 @limitar("esqueci_senha", identificador=email_digitado)
@@ -434,8 +493,83 @@ def meus_dados(request):
                .select_related("departamento")
                .only("nome", "matricula", "cargo", "data_cadastro", "departamento__nome")
                .get(pk=request.user.pk))
-    return render(request, "contas/meus_dados.html",
-                  {"usuario": usuario, "aceite": request.user.ultimo_aceite})
+    return render(request, "contas/meus_dados.html", {
+        "usuario": usuario, "aceite": request.user.ultimo_aceite,
+        "autenticador": autenticador_de(request.user), "totp_disponivel": totp_disponivel(),
+    })
+
+
+CHAVE_ATIVACAO_TOTP = "ativacao_totp"
+
+
+def _segredo_em_ativacao(request):
+    """Segredo do QR Code mostrado na ativação. Devolve (segredo, novo).
+
+    Fica na sessão cifrado (a sessão é gravada no banco) e vale por
+    VIGENT["TOTP_VALIDADE_ATIVACAO_MIN"]; recarregar a tela não troca o QR Code já escaneado.
+    """
+    guardado = request.session.get(CHAVE_ATIVACAO_TOTP) or {}
+    if guardado.get("segredo") and time.time() < guardado.get("ate", 0):
+        try:
+            return decifrar(guardado["segredo"]), False
+        except CifraIndisponivelError:
+            pass
+    segredo = gerar_segredo()
+    minutos = settings.VIGENT["TOTP_VALIDADE_ATIVACAO_MIN"]
+    request.session[CHAVE_ATIVACAO_TOTP] = {"segredo": cifrar(segredo),
+                                            "ate": time.time() + minutos * 60}
+    return segredo, True
+
+
+@login_required
+@limitar("totp_ativar")
+def ativar_aplicativo_autenticador(request):
+    """Ativa o 2FA pelo aplicativo autenticador da própria conta (QR Code e confirmação)."""
+    if autenticador_de(request.user) is not None:
+        messages.info(request, "A autenticação em duas etapas já está ativa.")
+        return redirect("contas:meus_dados")
+    if not totp_disponivel():
+        messages.error(request, "A autenticação por aplicativo está indisponível no momento.")
+        return redirect("contas:meus_dados")
+
+    segredo, novo = _segredo_em_ativacao(request)
+    erro = None
+    if request.method == "POST":
+        if novo:
+            erro = "O QR Code anterior expirou. Escaneie o novo QR Code e digite o código gerado."
+        else:
+            erro = ativar_autenticador(request.user, segredo, request.POST.get("codigo"),
+                                       ip_do_cliente(request))
+        if erro is None:
+            request.session.pop(CHAVE_ATIVACAO_TOTP, None)
+            messages.success(request, "Autenticação em duas etapas ativada. A partir do próximo "
+                                      "login, o código vem do aplicativo e não mais do e-mail.")
+            return redirect("contas:meus_dados")
+
+    endereco = endereco_de_configuracao(segredo, request.user.email)
+    return render(request, "contas/ativar_autenticador.html", {
+        "erro": erro,
+        "qr_code": mark_safe(qr_code_svg(endereco)),   # SVG gerado aqui, sem dado do usuário em texto
+        "chave": chave_legivel(segredo),
+        "validade_min": settings.VIGENT["TOTP_VALIDADE_ATIVACAO_MIN"],
+    })
+
+
+@login_required
+@limitar("totp_desativar")
+def desativar_aplicativo_autenticador(request):
+    """Desativa o aplicativo autenticador da própria conta (senha atual ou código válido)."""
+    if request.method != "POST":
+        return redirect("contas:meus_dados")
+    erro = desativar_autenticador(request.user, request.POST.get("senha") or "",
+                                  (request.POST.get("codigo") or "").strip(),
+                                  ip_do_cliente(request))
+    if erro:
+        messages.error(request, erro)
+    else:
+        messages.success(request, "Autenticação em duas etapas desativada. O código do login "
+                                  "volta a ser enviado por e-mail.")
+    return redirect("contas:meus_dados")
 
 
 # --- Painel do RH: lista de colaboradores e desligamento (rotas em core/urls.py) ---

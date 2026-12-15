@@ -1,0 +1,54 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vigent - Ativar aplicativo autenticador</title>
+<link rel="stylesheet" href="{% static 'css/inicio.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/cabecalho.css' %}">
+<link rel="stylesheet" href="{% static 'css/meus_dados.css' %}">
+</head>
+<body>
+
+<div class="container">
+
+  {% include "_cabecalho.html" %}
+
+  <div class="section-header">
+    <div>
+      <h2>Autenticação em duas etapas</h2>
+      <p>Ative o código do login pelo aplicativo autenticador do celular. Depois de ativado, ele substitui o código por e-mail.</p>
+    </div>
+  </div>
+
+  <section class="dados-card seguranca-card">
+    <div class="dados-item-largo">
+      <ol class="ativacao-passos">
+        <li>Abra o aplicativo autenticador (Google Authenticator, Microsoft Authenticator ou similar) e adicione uma conta.</li>
+        <li>Escaneie o QR Code abaixo. Sem câmera, digite a chave no aplicativo.</li>
+        <li>Digite o código de 6 dígitos que o aplicativo mostrar.</li>
+      </ol>
+
+      <div class="ativacao-qr" role="img" aria-label="QR Code para configurar o aplicativo autenticador">{{ qr_code }}</div>
+      <p class="seguranca-texto">Chave: <span class="mono ativacao-chave">{{ chave }}</span></p>
+      <p class="seguranca-texto">Este QR Code vale por {{ validade_min }} minutos. Não compartilhe a chave: com ela, outra pessoa geraria os seus códigos.</p>
+
+      {% if erro %}<div class="aviso aviso-error">{{ erro }}</div>{% endif %}
+
+      <form method="post" class="seguranca-form">
+        {% csrf_token %}
+        <div class="seguranca-campos">
+          <label>Código do aplicativo
+            <input type="text" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus>
+          </label>
+        </div>
+        <button type="submit" class="seguranca-botao">Confirmar e ativar</button>
+        <a class="seguranca-link" href="{% url 'contas:meus_dados' %}">Cancelar</a>
+      </form>
+    </div>
+  </section>
+
+</div>
+
+</body>
+</html>

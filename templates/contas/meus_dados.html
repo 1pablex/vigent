@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{% static 'css/inicio.css' %}?v=3">
 <link rel="stylesheet" href="{% static 'css/cabecalho.css' %}">
 <link rel="stylesheet" href="{% static 'css/meus_dados.css' %}">
+<script src="{% static 'js/vigent.js' %}" defer></script>
 </head>
 <body>
 
@@ -20,6 +21,10 @@
       <p>Informações cadastrais mantidas pelo RH. Para corrigir algum dado, procure o RH.</p>
     </div>
   </div>
+
+  {% for m in messages %}
+    <div class="aviso aviso-{{ m.tags|default:'info' }}">{{ m }}</div>
+  {% endfor %}
 
   <dl class="dados-card">
     <div class="dados-item dados-item-largo">
@@ -48,6 +53,36 @@
         · <a href="{% url 'contas:politica_privacidade' %}" target="_blank">ler a versão vigente</a></dd>
     </div>
   </dl>
+
+  <section class="dados-card seguranca-card" aria-labelledby="titulo-2fa">
+    <div class="dados-item-largo">
+      <h3 id="titulo-2fa">Autenticação em duas etapas</h3>
+      {% if autenticador %}
+        <p class="seguranca-status seguranca-ativa">Ativa pelo aplicativo autenticador desde {{ autenticador.ativado_em|date:"d/m/Y H:i" }}.</p>
+        <p class="seguranca-texto">No login, depois da senha, digite o código do aplicativo. O código por e-mail não vale para a sua conta enquanto o aplicativo estiver ativo. Perdeu o acesso ao aplicativo? Procure o setor de RH.</p>
+        <form method="post" action="{% url 'contas:totp_desativar' %}" class="seguranca-form">
+          {% csrf_token %}
+          <p class="seguranca-texto">Para desativar, confirme com a senha atual <strong>ou</strong> com um código do aplicativo.</p>
+          <div class="seguranca-campos">
+            <label>Senha atual
+              <input type="password" name="senha" autocomplete="current-password">
+            </label>
+            <label>Código do aplicativo
+              <input type="text" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+            </label>
+          </div>
+          <button type="submit" class="seguranca-botao seguranca-botao-sec" data-confirmar="Desativar o aplicativo? O código do login volta a ser enviado por e-mail.">Desativar</button>
+        </form>
+      {% elif totp_disponivel %}
+        <p class="seguranca-status">Hoje o código do login chega por e-mail.</p>
+        <p class="seguranca-texto">Prefere gerar o código no celular? Ative um aplicativo autenticador (Google Authenticator, Microsoft Authenticator ou similar). Ele substitui o código por e-mail: a conta passa a usar só o aplicativo.</p>
+        <a class="seguranca-botao" href="{% url 'contas:totp_ativar' %}">Ativar pelo aplicativo</a>
+      {% else %}
+        <p class="seguranca-status">Hoje o código do login chega por e-mail.</p>
+        <p class="seguranca-texto">A ativação por aplicativo autenticador está indisponível no momento.</p>
+      {% endif %}
+    </div>
+  </section>
 
 </div>
 
