@@ -30,6 +30,7 @@ from contas.services import (
     definir_senha_definitiva,
     enviar_codigo_login,
     erro_de_codigo,
+    mensagem_teto,
     motivo_para_nao_remover,
     pode_ser_editado,
     redefinir_senha_com_codigo,
@@ -113,8 +114,9 @@ def tela_login(request):
                       f"{usuario.nome} - grupo {usuario.get_grupo_display()}; "
                       f"2FA dispensado no primeiro acesso", usuario, ip)
             return redirect("contas:definir_senha")
+        elif espera := enviar_codigo_login(usuario, ip):
+            erro = mensagem_teto(espera)   # teto de códigos: nada é enviado
         else:
-            enviar_codigo_login(usuario, ip)
             request.session["pre_2fa_usuario_id"] = usuario.id
             # para onde voltar depois do código (ex.: o Django Admin); só destino interno
             destino = _destino_seguro(request, request.GET.get("next"))
@@ -241,11 +243,8 @@ def verificar_codigo(request):
     erro = None
     if request.method == "POST":
         if "reenviar" in request.POST:
-            espera = reenviar_codigo_login(usuario)
-            if espera:
-                erro = (f"Aguarde {espera} minuto{'s' if espera > 1 else ''} "
-                        f"para pedir um novo código.")
-            else:
+            erro = reenviar_codigo_login(usuario, ip_do_cliente(request))
+            if erro is None:
                 messages.success(request, "Um novo código foi enviado.")
         else:
             digitado = (request.POST.get("codigo") or "").strip()

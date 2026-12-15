@@ -212,6 +212,9 @@ VIGENT = {
     "VALIDADE_CODIGO_2FA_MIN": 5,
     "MAX_TENTATIVAS_CODIGO": 5,
     "INTERVALO_REENVIO_CODIGO_MIN": 5,   # tempo mínimo entre dois códigos de 2FA
+    # Teto de códigos por usuário (2FA e redefinição), para proteger a cota do Brevo.
+    "MAX_CODIGOS_POR_HORA": 5,
+    "MAX_CODIGOS_POR_DIA": 10,
     # Rate limit das rotas críticas (contas/limites.py), uma camada além da trava de força
     # bruta: requisições aceitas por IP e por identificador (e-mail ou usuário) na janela.
     "LIMITES_REQUISICAO": {

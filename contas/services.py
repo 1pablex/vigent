@@ -18,7 +18,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from auditoria.models import LogSistema, RegistroAcesso
-from auditoria.services import registrar
+from auditoria.services import registrar, registrar_acesso
 from contas.models import (
     AceiteTermo,
     CodigoVerificacao,
@@ -255,46 +255,111 @@ def espera_para_reenviar(usuario):
     return math.ceil(restante.total_seconds() / 60) if restante.total_seconds() > 0 else 0
 
 
-def gerar_codigo_respeitando_intervalo(usuario):
-    """Gera um código novo só se o intervalo mínimo já passou. Devolve (espera, codigo):
-    espera em minutos (0 = gerou) e o código em texto, ou None quando não gerou."""
-    codigo = None
+def espera_por_teto(usuario):
+    """Minutos até o usuário poder receber outro código pelo teto de envios (0 = pode).
+
+    Protege a cota do Brevo: no máximo MAX_CODIGOS_POR_HORA códigos na última hora e
+    MAX_CODIGOS_POR_DIA nas últimas 24 horas, somando 2FA e redefinição de senha. O
+    histórico é a própria tabela de códigos, consultada antes de gerar.
+    """
+    agora = timezone.now()
+    esperas = []
+    for janela, maximo in ((timedelta(hours=1), settings.VIGENT["MAX_CODIGOS_POR_HORA"]),
+                           (timedelta(days=1), settings.VIGENT["MAX_CODIGOS_POR_DIA"])):
+        recentes = list(CodigoVerificacao.objects
+                        .filter(usuario=usuario, data_geracao__gt=agora - janela)
+                        .order_by("-data_geracao")
+                        .values_list("data_geracao", flat=True)[:maximo])
+        if len(recentes) >= maximo:
+            # libera quando o mais antigo dos últimos `maximo` sair da janela
+            restante = recentes[-1] + janela - agora
+            esperas.append(max(1, math.ceil(restante.total_seconds() / 60)))
+    return max(esperas, default=0)
+
+
+def mensagem_teto(espera):
+    """Texto da tela quando o teto de códigos foi atingido."""
+    if espera >= 60:
+        horas = math.ceil(espera / 60)
+        prazo = f"{horas} hora{'s' if horas > 1 else ''}"
+    else:
+        prazo = f"{espera} minuto{'s' if espera > 1 else ''}"
+    return ("Limite de códigos de verificação atingido. Por segurança, novos envios estão "
+            f"bloqueados temporariamente. Tente novamente em {prazo}.")
+
+
+def _registrar_teto(usuario, ip, espera):
+    registrar(LogSistema.Nivel.WARN, "Teto de códigos atingido",
+              f"Envio de código bloqueado para {usuario.email} por {espera} min "
+              "(proteção da cota de e-mails)", usuario, ip)
+    registrar_acesso(identificacao=usuario.email, evento="Teto de códigos de verificação",
+                     grupo=usuario.get_grupo_display(), ip=ip,
+                     resultado="Bloqueado temporariamente")
+
+
+def gerar_codigo_se_permitido(usuario, respeitar_intervalo=True):
+    """Gera um código novo se o teto (e, quando pedido, o intervalo mínimo) permitir.
+
+    Devolve (motivo, espera, codigo): motivo None quando gerou, "teto" ou "intervalo"
+    quando não gerou; espera em minutos; o código em texto, ou None.
+    """
     with transaction.atomic():
-        # trava a linha do usuário: dois pedidos simultâneos não geram dois códigos
+        # trava a linha do usuário: dois pedidos simultâneos não passam juntos pelo teto
+        # nem geram dois códigos
         Usuario.objects.select_for_update().get(pk=usuario.pk)
-        espera = espera_para_reenviar(usuario)
-        if not espera:
-            _, codigo = gerar_codigo_verificacao(usuario)
-    return espera, codigo
+        espera = espera_por_teto(usuario)
+        if espera:
+            return "teto", espera, None
+        if respeitar_intervalo:
+            espera = espera_para_reenviar(usuario)
+            if espera:
+                return "intervalo", espera, None
+        _, codigo = gerar_codigo_verificacao(usuario)
+    return None, 0, codigo
 
 
 def enviar_codigo_login(usuario, ip):
-    """RN-25 - senha correta: gera o código do segundo fator e envia ao titular."""
-    _, codigo = gerar_codigo_verificacao(usuario)
+    """RN-25 - senha correta: gera o código do segundo fator e envia ao titular.
+
+    Devolve os minutos de bloqueio pelo teto de envios (0 = enviou).
+    """
+    motivo, espera, codigo = gerar_codigo_se_permitido(usuario, respeitar_intervalo=False)
+    if motivo:
+        _registrar_teto(usuario, ip, espera)
+        return espera
     enviar_codigo_verificacao(usuario, codigo)
     registrar(LogSistema.Nivel.INFO, "Código de verificação enviado",
               f"Senha correta para {usuario.email}; aguardando segundo fator", ip=ip)
+    return 0
 
 
-def reenviar_codigo_login(usuario):
-    """Reenvia o código do segundo fator se o intervalo mínimo já passou.
-    Devolve os minutos de espera (0 = enviou)."""
-    espera, codigo = gerar_codigo_respeitando_intervalo(usuario)
-    if not espera:
-        enviar_codigo_verificacao(usuario, codigo)
-    return espera
+def reenviar_codigo_login(usuario, ip=None):
+    """Reenvia o código do segundo fator se o teto e o intervalo mínimo permitirem.
+
+    Devolve a mensagem de erro para a tela, ou None quando enviou.
+    """
+    motivo, espera, codigo = gerar_codigo_se_permitido(usuario)
+    if motivo == "teto":
+        _registrar_teto(usuario, ip, espera)
+        return mensagem_teto(espera)
+    if motivo == "intervalo":
+        return f"Aguarde {espera} minuto{'s' if espera > 1 else ''} para pedir um novo código."
+    enviar_codigo_verificacao(usuario, codigo)
+    return None
 
 
 def solicitar_redefinicao(usuario, ip):
-    """RF-23 - envia o código de redefinição de senha, respeitando o intervalo mínimo.
+    """RF-23 - envia o código de redefinição de senha, respeitando o teto e o intervalo mínimo.
 
     Não devolve nada: a tela responde igual em todos os casos (RN-27).
     """
-    _, codigo = gerar_codigo_respeitando_intervalo(usuario)
+    motivo, espera, codigo = gerar_codigo_se_permitido(usuario)
     if codigo:
         enviar_codigo_redefinicao(usuario, codigo)
         registrar(LogSistema.Nivel.INFO, "Código de redefinição enviado",
                   f"Solicitação de redefinição para {usuario.email}", ip=ip)
+    elif motivo == "teto":
+        _registrar_teto(usuario, ip, espera)
     else:
         registrar(LogSistema.Nivel.WARN, "Código de redefinição não enviado",
                   f"Novo pedido para {usuario.email} antes do intervalo mínimo", ip=ip)
