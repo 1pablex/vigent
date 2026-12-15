@@ -22,7 +22,8 @@ concurrency:
 env:
   PYTHON_VERSION: "3.11"
   # Sem .env no runner: sem DATABASE_URL os testes usam SQLite de teste e o
-  # envio de e-mail fica mockado nos próprios testes. Nenhum segredo é usado.
+  # envio de e-mail fica mockado nos próprios testes. Nenhum segredo real é usado:
+  # SECRET_KEY e TOTP_CHAVES são geradas na hora, descartáveis.
   DEBUG: "False"
 
 jobs:
@@ -46,6 +47,9 @@ jobs:
 
       - name: Gerar uma SECRET_KEY descartável
         run: echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+
+      - name: Gerar uma chave TOTP descartável
+        run: echo "TOTP_CHAVES=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
 
       # Só os SimpleTestCase marcados com @tag("unitario"): o Django bloqueia
       # qualquer acesso ao banco e nem cria o banco de teste.
@@ -72,6 +76,9 @@ jobs:
 
       - name: Gerar uma SECRET_KEY descartável
         run: echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+
+      - name: Gerar uma chave TOTP descartável
+        run: echo "TOTP_CHAVES=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
 
       # Tudo o que não é unitário: views, API e regras com banco. O Django cria um
       # banco de teste isolado, aplica as migrações e o descarta no fim.

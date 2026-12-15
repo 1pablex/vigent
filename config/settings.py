@@ -16,6 +16,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.getenv('SECRET_KEY')
 BREVO_API_KEY = os.getenv('BREVO_API_KEY')
 
+# Chaves Fernet que cifram o segredo do aplicativo autenticador (TOTP), separadas por
+# vírgula; a primeira cifra e todas decifram (troca de chave sem perder ninguém). Não
+# derivam da SECRET_KEY: trocá-la num incidente não pode invalidar o TOTP de todos.
+# Vazia = ativação do aplicativo indisponível; o login segue com o código por e-mail.
+TOTP_CHAVES = [c.strip() for c in os.getenv("TOTP_CHAVES", "").split(",") if c.strip()]
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "False").strip().lower() in ("1", "true", "yes")
 
@@ -224,6 +230,14 @@ VIGENT = {
     # forma o pseudônimo colab<matrícula> e o e-mail do desligamento: só letras
     # maiúsculas, números e hífen.
     "MATRICULA_FORMATO": r"^[A-Z0-9-]{1,20}$",
+    # 2FA por aplicativo autenticador (TOTP, códigos de 6 dígitos a cada 30 s): janelas
+    # aceitas antes e depois da atual (relógio do celular adiantado ou atrasado), erros
+    # seguidos até bloquear o aplicativo, duração do bloqueio e validade do QR Code gerado
+    # na ativação enquanto o usuário não confirma.
+    "TOTP_JANELAS_TOLERANCIA": 1,
+    "TOTP_MAX_TENTATIVAS": 5,
+    "TOTP_BLOQUEIO_MIN": 15,
+    "TOTP_VALIDADE_ATIVACAO_MIN": 10,
     # Rate limit das rotas críticas (contas/limites.py), uma camada além da trava de força
     # bruta: requisições aceitas por IP e por identificador (e-mail ou usuário) na janela.
     "LIMITES_REQUISICAO": {
@@ -232,6 +246,8 @@ VIGENT = {
         "esqueci_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "redefinir_senha": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "reenviar_senha_provisoria": {"por_ip": 10, "por_identificador": 5, "janela_min": 15},
+        "totp_ativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+        "totp_desativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
     },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica

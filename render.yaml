@@ -31,6 +31,10 @@ services:
         sync: false
       - key: DEFAULT_FROM_EMAIL
         sync: false
+      # Chaves Fernet do segredo do aplicativo autenticador (2FA). Valor gerado à mão,
+      # nunca a SECRET_KEY: ver .env.example.
+      - key: TOTP_CHAVES
+        sync: false
 
   # RF-12 e RN-35: avisos de vencimento e expurgo do cofre, uma vez por dia às 06:00 de Brasília.
   # rodar_rotinas avisa o Healthchecks.io; se o aviso não chegar, o monitor alerta por e-mail.
@@ -75,3 +79,8 @@ services:
           type: web
           name: vigent
           envVarKey: DEFAULT_FROM_EMAIL
+      - key: TOTP_CHAVES
+        fromService:
+          type: web
+          name: vigent
+          envVarKey: TOTP_CHAVES
