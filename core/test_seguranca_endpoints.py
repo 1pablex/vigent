@@ -7,6 +7,7 @@ redirecionamento aberto, busca com injeção e cabeçalhos de segurança.
 Os testes comentados com "Corrigido:" nasceram como @expectedFailure, documentando
 uma vulnerabilidade conhecida, e passaram a valer quando a correção entrou.
 """
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.conf import settings
@@ -14,6 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
+from django.utils import timezone
 
 from auditoria.models import LogSistema, RegistroAcesso
 from avaliacoes.models import Alternativa, AvaliacaoReacao, Prova, Questao
@@ -25,13 +27,13 @@ Usuario = get_user_model()
 
 PUBLICAS = {
     "contas:login", "contas:logout", "contas:esqueci_senha", "contas:redefinir_senha",
-    "contas:verificar_codigo", "contas:politica_privacidade",
+    "contas:verificar_codigo", "contas:politica_privacidade", "contas:reenviar_senha_provisoria",
     "admin_login",   # só redireciona para o login do Vigent (com 2FA)
 }
 
 # rota -> quantidade de argumentos inteiros
 PROTEGIDAS = {
-    "core:inicio": 0, "core:rh_colaboradores": 0, "core:rh_remover": 1,
+    "core:inicio": 0, "core:rh_colaboradores": 0, "core:rh_remover": 1, "core:rh_reenviar_senha": 1,
     "core:rh_auditoria": 0, "core:rh_conformidade": 0, "core:rh_reciclagem": 2,
     "core:rh_dashboard": 0,
     "contas:definir_senha": 0, "contas:cadastrar": 0, "contas:aceitar_termo": 0,
@@ -48,7 +50,8 @@ PROTEGIDAS = {
 }
 
 SOMENTE_RH = [
-    "core:rh_colaboradores", "core:rh_remover", "core:rh_auditoria", "core:rh_conformidade",
+    "core:rh_colaboradores", "core:rh_remover", "core:rh_reenviar_senha", "core:rh_auditoria",
+    "core:rh_conformidade",
     "core:rh_reciclagem", "core:rh_dashboard", "contas:cadastrar", "contas:editar",
     "cursos_rh:lista", "cursos_rh:novo", "cursos_rh:editar", "cursos_rh:aula_nova",
     "cursos_rh:aula_editar", "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
@@ -127,6 +130,7 @@ class CenarioSeguranca(TestCase):
         """Ids reais para as rotas que recebem parâmetros."""
         return {
             "core:rh_remover": [self.outro.id], "contas:editar": [self.outro.id],
+            "core:rh_reenviar_senha": [self.outro.id],
             "core:rh_reciclagem": [self.outro.id, self.curso.id],
             "treinamentos:abrir": [self.curso.id], "treinamentos:curso": [self.curso.id],
             "avaliacoes:reacao": [self.curso.id], "avaliacoes:prova": [self.curso.id],
@@ -205,6 +209,9 @@ class AutenticacaoObrigatoriaTest(CenarioSeguranca):
                              reverse("contas:login"))
         self.assertRedirects(self.client.get(reverse("contas:redefinir_senha")),
                              reverse("contas:esqueci_senha"))
+        # sem ter acertado a senha provisória expirada não há reenvio
+        self.assertRedirects(self.client.get(reverse("contas:reenviar_senha_provisoria")),
+                             reverse("contas:login"))
 
     def test_admin_recusa_colaborador(self):
         self.client.force_login(self.colaborador)
@@ -298,7 +305,7 @@ class AcoesDestrutivasSoViaPostTest(CenarioSeguranca):
     def test_get_nao_executa_acoes_destrutivas(self, enviar_notificacao):
         self.client.force_login(self.rh)
         antes = self.estado()
-        for rota in ("core:rh_remover", "core:rh_reciclagem",
+        for rota in ("core:rh_remover", "core:rh_reenviar_senha", "core:rh_reciclagem",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_excluir",
                      "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
@@ -317,7 +324,7 @@ class ProtecaoCsrfTest(CenarioSeguranca):
         self.client.force_login(self.rh)
         antes = self.estado()
         for rota in ("contas:cadastrar", "contas:editar", "core:rh_remover", "core:rh_reciclagem",
-                     "core:rh_conformidade", "cursos_rh:novo", "cursos_rh:editar",
+                     "core:rh_reenviar_senha", "core:rh_conformidade", "cursos_rh:novo", "cursos_rh:editar",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
                      "cursos_rh:slide_excluir", "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
@@ -543,6 +550,80 @@ class RateLimitRotasCriticasTest(CenarioSeguranca):
                 # Assert
                 self.assertNotEqual(respostas[1].status_code, 429)
                 self.assertEqual(respostas[2].status_code, 429)
+
+
+class SenhaProvisoriaExpiradaRotasTest(CenarioSeguranca):
+    """RN-26 - reenvio da senha provisória vencida: tela pública presa à marca na sessão
+    e botão do RH, ambos só por POST com CSRF."""
+
+    def setUp(self):
+        super().setUp()
+        patch("contas.services.enviar_nova_senha_provisoria").start()
+        self.addCleanup(patch.stopall)
+        # Bruno recebeu a senha provisória há 2 dias e não entrou
+        self.outro.set_password("Provisoria1")
+        self.outro.senha_provisoria = True
+        self.outro.senha_provisoria_gerada_em = timezone.now() - timedelta(days=2)
+        self.outro.save()
+        self.hash_original = self.outro.password
+
+    def acertar_senha_expirada(self, client=None):
+        return (client or self.client).post(reverse("contas:login"), {
+            "email": "bruno@nortex.com.br", "senha": "Provisoria1"})
+
+    def senha_mudou(self):
+        self.outro.refresh_from_db()
+        return self.outro.password != self.hash_original
+
+    def test_colaborador_nao_reenvia_senha_de_outro_pela_rota_do_rh(self):
+        # Arrange
+        self.client.force_login(self.colaborador)
+
+        # Act
+        resposta = self.client.post(self.url("core:rh_reenviar_senha"))
+
+        # Assert
+        self.assertEqual(resposta.status_code, 302)
+        self.assertFalse(self.senha_mudou())
+
+    def test_reenvio_publico_sem_csrf_e_recusado(self):
+        # Arrange: cliente que confere o CSRF, com a marca já na sessão
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.get(reverse("contas:login"))
+        token = cliente.cookies["csrftoken"].value
+        cliente.post(reverse("contas:login"), {
+            "email": "bruno@nortex.com.br", "senha": "Provisoria1", "csrfmiddlewaretoken": token})
+
+        # Act
+        resposta = cliente.post(reverse("contas:reenviar_senha_provisoria"))
+
+        # Assert
+        self.assertEqual(resposta.status_code, 403)
+        self.assertFalse(self.senha_mudou())
+
+    def test_get_da_tela_de_reenvio_nao_envia_nada(self):
+        # Arrange
+        self.acertar_senha_expirada()
+
+        # Act
+        resposta = self.client.get(reverse("contas:reenviar_senha_provisoria"))
+
+        # Assert
+        self.assertContains(resposta, "Enviar nova senha")
+        self.assertFalse(self.senha_mudou())
+
+    def test_tela_de_reenvio_tem_rate_limit(self):
+        # Arrange: limite pequeno por IP
+        limites = {**settings.VIGENT["LIMITES_REQUISICAO"],
+                   "reenviar_senha_provisoria": {"por_ip": 2, "por_identificador": 2, "janela_min": 10}}
+
+        # Act
+        with self.settings(VIGENT={**settings.VIGENT, "LIMITES_REQUISICAO": limites}):
+            respostas = [self.client.post(reverse("contas:reenviar_senha_provisoria"))
+                         for _ in range(3)]
+
+        # Assert
+        self.assertEqual([r.status_code for r in respostas], [302, 302, 429])
 
 
 class CabecalhosDeSegurancaTest(CenarioSeguranca):

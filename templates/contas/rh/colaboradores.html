@@ -40,7 +40,8 @@
           {% else %}<span class="badge badge-idle">Colaborador</span>{% endif %}
         </td>
         <td>
-          {% if c.is_active %}<span class="badge badge-ok">Ativa</span>
+          {% if c.is_active and c.senha_provisoria_expirada %}<span class="badge badge-expired">Senha provisória expirada</span>
+          {% elif c.is_active %}<span class="badge badge-ok">Ativa</span>
           {% elif c.pseudonimizado %}<span class="badge badge-idle">Pseudonimizado</span>
           {% else %}<span class="badge badge-expired">Desligado</span>{% endif %}
         </td>
@@ -48,6 +49,12 @@
           {% if c.is_active %}
             <div class="acoes" style="justify-content:flex-start">
               <a class="btn btn-ghost btn-sm" href="{% url 'contas:editar' c.pk %}">Editar</a>
+              {% if c.senha_provisoria_expirada %}
+              <form method="post" action="{% url 'core:rh_reenviar_senha' c.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-primary btn-sm">Reenviar senha provisória</button>
+              </form>
+              {% endif %}
               {% if c.pk != request.user.pk %}
               <form method="post" action="{% url 'core:rh_remover' c.pk %}"
                     data-confirmar="Remover a matrícula {{ c.matricula }}? A conta será desligada e o nome e o e-mail serão substituídos por colab{{ c.matricula }}. Essa ação não pode ser desfeita.">

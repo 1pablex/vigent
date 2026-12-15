@@ -20,6 +20,10 @@
       {% if erro %}
         <div class="erro">{{ erro }}</div>
       {% endif %}
+      {% if senha_expirada %}
+        <div class="erro">Sua senha provisória expirou. Para receber uma nova,
+          <a href="{% url 'contas:reenviar_senha_provisoria' %}">clique aqui</a>.</div>
+      {% endif %}
       {% for m in messages %}
         <div class="erro"{% if m.tags == "success" %} style="background:#dcf5ec;color:#1a9c76"{% endif %}>{{ m }}</div>
       {% endfor %}

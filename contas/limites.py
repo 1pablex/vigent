@@ -46,6 +46,12 @@ def email_em_redefinicao(request):
     return request.session.get("reset_email") or None
 
 
+def usuario_em_reenvio(request):
+    """Usuário que acertou a senha provisória já expirada e pode pedir uma nova."""
+    marca = request.session.get("reenvio_provisoria") or {}
+    return f"usuário #{marca['usuario_id']}" if marca.get("usuario_id") else None
+
+
 def usuario_logado(request):
     usuario = getattr(request, "user", None)
     return usuario.email if usuario is not None and usuario.is_authenticated else None
