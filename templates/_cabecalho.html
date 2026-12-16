@@ -35,4 +35,13 @@ Requer static/css/cabecalho.css.
   <a href="{% url 'certificacao:meus' %}" class="vg-tab {% if tela == 'certificacao:meus' %}active{% endif %}">Certificados</a>
   <a href="{% url 'contas:meus_dados' %}" class="vg-tab {% if tela == 'contas:meus_dados' %}active{% endif %}">Meus dados</a>
 </nav>
+
+{% with troca=request.user.troca_email %}
+{% if troca and not troca.expirada and tela != "contas:confirmar_email" %}
+<div class="vg-aviso-email">
+  Seu e-mail de acesso está sendo alterado para <strong>{{ troca.novo_email }}</strong>. Até a confirmação, continua valendo o e-mail atual.
+  <a href="{% url 'contas:confirmar_email' %}">Confirmar agora</a>
+</div>
+{% endif %}
+{% endwith %}
 {% endwith %}

@@ -28,6 +28,7 @@ from contas.models import (
     Departamento,
     Reidentificacao,
     TermoUso,
+    TrocaEmailPendente,
     Usuario,
     matricula_no_formato,
     normalizar_matricula,
@@ -35,6 +36,7 @@ from contas.models import (
 from core.correio import (
     TIPO_SENHA_REENVIADA,
     enviar_codigo_redefinicao,
+    enviar_codigo_troca_email,
     enviar_codigo_verificacao,
     enviar_nova_senha_provisoria,
     enviar_primeiro_acesso,
@@ -127,6 +129,11 @@ def validar_colaborador(post, editando=None):
         return "Endereço de correio eletrônico inválido.", None
     if outras_contas.filter(email=email).exists():
         return "Já existe conta com este endereço.", None
+    pendentes = TrocaEmailPendente.objects.filter(novo_email=email)
+    if editando is not None:
+        pendentes = pendentes.exclude(usuario=editando)
+    if pendentes.exists():
+        return "Este endereço aguarda a confirmação de outra conta.", None
     if not cargo:
         return "Informe o cargo.", None
     if dep_id and not (dep_id.isdigit() and Departamento.objects.filter(pk=dep_id).exists()):
@@ -287,7 +294,8 @@ def redefinir_senha_com_codigo(email, codigo_digitado, nova, repetida, ip):
     tentativa (erro_de_codigo).
     """
     usuario = Usuario.objects.filter(email=email, is_active=True).first()
-    pendente = codigo_pendente(usuario) if usuario else None
+    pendente = (codigo_pendente(usuario, CodigoVerificacao.Finalidade.REDEFINICAO)
+                if usuario else None)
 
     erro = validar_nova_senha(nova, repetida)
     if erro:
@@ -326,16 +334,37 @@ def pode_ser_editado(colaborador):
 def alterar_colaborador(colaborador, dados, alterado_por):
     """Grava os campos que mudaram e registra o antes/depois na auditoria.
 
-    `dados` vem de validar_colaborador. Devolve (erro, alterados): erro quando a regra
-    recusa a mudança; alterados vazio quando não havia nada a gravar.
+    `dados` vem de validar_colaborador. O e-mail não é gravado aqui: um endereço novo vira
+    troca pendente, aplicada só depois do código enviado a ele (solicitar_troca_email).
+    Antes do primeiro acesso o e-mail é corrigido na hora (corrigir_email_antes_do_
+    primeiro_acesso): com o endereço errado o colaborador nunca conseguiria entrar para
+    confirmar a troca. Devolve (erro, alterados): erro quando a regra recusa a mudança;
+    alterados vazio quando não havia nada a gravar; "email" em alterados quando a troca
+    ficou pendente; "email_corrigido" quando o e-mail foi corrigido na hora.
     """
     if colaborador.pk == alterado_por.pk and dados["grupo"] != colaborador.grupo:
         return "Você não pode alterar o seu próprio perfil de acesso.", []
 
+    email_mudou = dados["email"] != colaborador.email
+    corrigir = email_mudou and pode_corrigir_email(colaborador)
+    pedir_troca = email_mudou and not corrigir
+    pendente = TrocaEmailPendente.objects.filter(usuario=colaborador).first()
+    if pedir_troca and pendente is not None and pendente.novo_email == dados["email"]:
+        pedir_troca = False   # mesmo endereço já aguardando: nada a refazer
+
     alterados = [campo for campo in CAMPOS_EDITAVEIS
-                 if dados[campo] != getattr(colaborador, campo)]
+                 if campo != "email" and dados[campo] != getattr(colaborador, campo)]
+    marca_email = []
+    if corrigir:
+        erro = corrigir_email_antes_do_primeiro_acesso(colaborador, dados["email"], alterado_por)
+        if erro:
+            return erro, []
+        marca_email = ["email_corrigido"]
+    elif pedir_troca:
+        solicitar_troca_email(colaborador, dados["email"], alterado_por)
+        marca_email = ["email"]
     if not alterados:
-        return None, []
+        return None, marca_email
 
     antes = {campo: valor_legivel(colaborador, campo) for campo in alterados}
     for campo in alterados:
@@ -350,21 +379,189 @@ def alterar_colaborador(colaborador, dados, alterado_por):
     nivel = LogSistema.Nivel.WARN if "grupo" in alterados else LogSistema.Nivel.INFO
     registrar(nivel, "Colaborador alterado",
               f"Matrícula {colaborador.matricula} · {mudancas}", alterado_por)
-    return None, alterados
+    return None, alterados + marca_email
+
+
+#Troca de e-mail com confirmação no endereço novo
+def mascarar_email(email):
+    """Endereço para a auditoria: "carlos@nortex.com.br" vira "ca***@nortex.com.br"."""
+    local, _, dominio = (email or "").partition("@")
+    return f"{local[:2]}***@{dominio}" if dominio else "***"
+
+
+def _descartar_troca(troca, evento, motivo, usuario=None, ip=None):
+    troca.delete()
+    registrar(LogSistema.Nivel.WARN, evento,
+              f"Matrícula {troca.usuario.matricula}: troca para {mascarar_email(troca.novo_email)} "
+              f"{motivo}; o e-mail continua {mascarar_email(troca.usuario.email)}",
+              usuario, ip)
+
+
+def pode_corrigir_email(usuario):
+    """O e-mail digitado errado no cadastro é corrigido na hora só antes do primeiro
+    acesso: conta ativa, senha provisória e nunca entrou. Depois disso, só com a
+    confirmação pelo código enviado ao endereço novo."""
+    return usuario.is_active and usuario.senha_provisoria and usuario.last_login is None
+
+
+def corrigir_email_antes_do_primeiro_acesso(usuario, novo_email, corrigido_por, ip=None):
+    """Corrige o e-mail de quem ainda não acessou e manda novas credenciais ao endereço
+    corrigido. `novo_email` já vem validado e normalizado (validar_colaborador).
+
+    A senha provisória é trocada: a anterior foi para o endereço errado, que pode ser de
+    outra pessoa, e deixa de valer na hora. Uma troca pendente da conta é descartada.
+    Devolve a mensagem de erro, ou None quando corrigiu.
+    """
+    novo = (novo_email or "").strip().lower()   # RN-17
+    try:
+        with transaction.atomic():
+            conta = Usuario.objects.select_for_update().get(pk=usuario.pk)
+            if not pode_corrigir_email(conta):
+                return "O colaborador já acessou o sistema: o e-mail não pode mais ser corrigido."
+            if Usuario.objects.exclude(pk=conta.pk).filter(email=novo).exists():   # RN-42
+                return "Já existe um colaborador com este e-mail."
+            anterior = conta.email
+            senha = gerar_senha_provisoria()
+            conta.email = novo
+            conta.set_password(senha)
+            conta.senha_provisoria_gerada_em = timezone.now()
+            conta.save(update_fields=["email", "password", "senha_provisoria_gerada_em"])
+            TrocaEmailPendente.objects.filter(usuario=conta).delete()
+    except IntegrityError:
+        return "Já existe um colaborador com este e-mail."
+
+    enviar_primeiro_acesso(conta, senha)   # RN-19, mascarada em EmailEnviado
+    registrar(LogSistema.Nivel.WARN, "E-mail corrigido",
+              f"Matrícula {conta.matricula}: {mascarar_email(anterior)} → "
+              f"{mascarar_email(novo)}; correção antes do primeiro acesso, nova senha "
+              "provisória enviada ao endereço corrigido e a anterior deixou de valer",
+              corrigido_por, ip)
+    usuario.email = novo
+    return None
+
+
+def troca_pendente(usuario):
+    """A troca de e-mail aguardando confirmação, ou None. A que venceu junto com o código
+    é descartada aqui (o e-mail atual continua valendo)."""
+    troca = (TrocaEmailPendente.objects.select_related("codigo", "usuario")
+             .filter(usuario=usuario).first())
+    if troca is not None and troca.expirada:
+        _descartar_troca(troca, "Troca de e-mail expirada", "não foi confirmada a tempo", usuario)
+        return None
+    return troca
+
+
+def solicitar_troca_email(usuario, novo_email, solicitado_por, ip=None):
+    """Grava a troca como pendente; o usuario.email não muda. `novo_email` já vem validado
+    e normalizado (validar_colaborador). Uma troca anterior ainda pendente é substituída.
+
+    Quando o próprio dono pediu, o código já vai para o endereço novo; quando o RH trocou
+    o e-mail de outra pessoa, o código só é enviado quando ela pedir, no próximo acesso
+    (senão venceria antes disso). Devolve a mensagem de erro do envio, ou None.
+    """
+    TrocaEmailPendente.objects.filter(usuario=usuario).delete()
+    TrocaEmailPendente.objects.create(usuario=usuario, novo_email=novo_email,
+                                      solicitado_por=solicitado_por)
+    proprio = solicitado_por.pk == usuario.pk
+    registrar(LogSistema.Nivel.INFO, "Troca de e-mail solicitada",
+              f"Matrícula {usuario.matricula}: {mascarar_email(usuario.email)} → "
+              f"{mascarar_email(novo_email)}; aguardando confirmação "
+              f"{'do próprio solicitante' if proprio else 'do colaborador'} pelo código "
+              "enviado ao novo endereço", solicitado_por, ip)
+    return enviar_codigo_troca(usuario, ip) if proprio else None
+
+
+def enviar_codigo_troca(usuario, ip=None):
+    """Envia (ou reenvia) o código ao endereço novo, respeitando o teto de códigos. O
+    primeiro envio de cada troca dispensa o intervalo mínimo (a pessoa pode ter acabado de
+    receber o código do login); os reenvios respeitam. Devolve a mensagem de erro, ou None.
+    """
+    troca = troca_pendente(usuario)
+    if troca is None:
+        return "Não há troca de e-mail pendente."
+    motivo, espera, codigo = gerar_codigo_se_permitido(
+        usuario, respeitar_intervalo=troca.codigo_enviado,
+        finalidade=CodigoVerificacao.Finalidade.TROCA_EMAIL)
+    if motivo == "teto":
+        _registrar_teto(usuario, ip, espera)
+        return mensagem_teto(espera)
+    if motivo == "intervalo":
+        return f"Aguarde {espera} minuto{'s' if espera > 1 else ''} para pedir um novo código."
+    troca.codigo = codigo_pendente(usuario, CodigoVerificacao.Finalidade.TROCA_EMAIL)
+    troca.save(update_fields=["codigo"])
+    enviar_codigo_troca_email(usuario, troca.novo_email, codigo)   # mascarado em EmailEnviado
+    return None
+
+
+def confirmar_troca_email(usuario, digitado, ip=None):
+    """Aplica a troca com o código válido: revalida a unicidade (RN-42), normaliza
+    (RN-17), grava o e-mail e apaga a pendência. Devolve a mensagem de erro, ou None.
+    """
+    troca = troca_pendente(usuario)
+    if troca is None:
+        return "Não há troca de e-mail pendente ou ela expirou."
+    if not troca.codigo_enviado:
+        return 'Clique em "Enviar código" para receber o código no novo endereço.'
+    pendente = troca.codigo
+    if not confirmar_codigo(pendente, (digitado or "").strip()):
+        erro = erro_de_codigo(pendente, usuario, ip,
+                              "A troca foi cancelada e precisa ser solicitada de novo.")
+        pendente.refresh_from_db()
+        if not pendente.valido:
+            _descartar_troca(troca, "Troca de e-mail cancelada",
+                             "bloqueada por código incorreto", usuario, ip)
+        return erro
+
+    novo = (troca.novo_email or "").strip().lower()   # RN-17
+    try:
+        with transaction.atomic():
+            conta = Usuario.objects.select_for_update().get(pk=usuario.pk)
+            if Usuario.objects.exclude(pk=conta.pk).filter(email=novo).exists():   # RN-42
+                _descartar_troca(troca, "Troca de e-mail cancelada",
+                                 "recusada: o endereço passou a ser de outra conta", usuario, ip)
+                return "Este endereço passou a ser usado por outra conta. A troca foi cancelada."
+            anterior = conta.email
+            conta.email = novo
+            conta.save(update_fields=["email"])
+            troca.delete()
+    except IntegrityError:   # outra conta gravou o mesmo e-mail ao mesmo tempo
+        return "Este endereço passou a ser usado por outra conta. A troca foi cancelada."
+    registrar(LogSistema.Nivel.WARN, "E-mail alterado",
+              f"Matrícula {conta.matricula}: {mascarar_email(anterior)} → {mascarar_email(novo)}; "
+              "confirmado pelo código enviado ao novo endereço", usuario, ip)
+    usuario.email = novo
+    return None
+
+
+def cancelar_troca_email(colaborador, cancelado_por, ip=None):
+    """O RH desiste de uma troca pendente. Devolve a mensagem de erro, ou None."""
+    troca = TrocaEmailPendente.objects.filter(usuario=colaborador).first()
+    if troca is None:
+        return "Não há troca de e-mail pendente para este colaborador."
+    troca.delete()
+    registrar(LogSistema.Nivel.INFO, "Troca de e-mail cancelada",
+              f"Matrícula {colaborador.matricula}: troca para {mascarar_email(troca.novo_email)} "
+              f"cancelada; o e-mail continua {mascarar_email(colaborador.email)}",
+              cancelado_por, ip)
+    return None
 
 
 #RN-25 códigos de verificação (2FA e redefinição de senha)
-def gerar_codigo_verificacao(usuario):
-    """RN-25 - código de 6 dígitos, válido por 5 minutos, uso único.
+def gerar_codigo_verificacao(usuario, finalidade=CodigoVerificacao.Finalidade.LOGIN):
+    """RN-25 - código de 6 dígitos, uso único, para uma finalidade só.
 
-    Devolve (registro, codigo). O banco guarda só o HMAC; o código em texto existe apenas
-    na memória, para ser enviado por e-mail ao titular.
+    Vale VALIDADE_CODIGO_2FA_MIN minutos (login e redefinição) ou
+    VALIDADE_CODIGO_TROCA_EMAIL_MIN (troca de e-mail). Devolve (registro, codigo). O banco
+    guarda só o HMAC; o código em texto existe apenas na memória, para ir por e-mail.
     """
     codigo = f"{secrets.randbelow(1_000_000):06d}"
-    minutos = settings.VIGENT["VALIDADE_CODIGO_2FA_MIN"]
+    chave = ("VALIDADE_CODIGO_TROCA_EMAIL_MIN"
+             if finalidade == CodigoVerificacao.Finalidade.TROCA_EMAIL
+             else "VALIDADE_CODIGO_2FA_MIN")
     registro = CodigoVerificacao.objects.create(
-        usuario=usuario, codigo_hash=CodigoVerificacao.calcular_hash(usuario.pk, codigo),
-        data_expiracao=timezone.now() + timedelta(minutes=minutos),
+        usuario=usuario, finalidade=finalidade,
+        codigo_hash=CodigoVerificacao.calcular_hash(usuario.pk, codigo),
+        data_expiracao=timezone.now() + timedelta(minutes=settings.VIGENT[chave]),
     )
     return registro, codigo
 
@@ -429,8 +626,10 @@ def _registrar_teto(usuario, ip, espera):
                      resultado="Bloqueado temporariamente")
 
 
-def gerar_codigo_se_permitido(usuario, respeitar_intervalo=True):
+def gerar_codigo_se_permitido(usuario, respeitar_intervalo=True,
+                              finalidade=CodigoVerificacao.Finalidade.LOGIN):
     """Gera um código novo se o teto (e, quando pedido, o intervalo mínimo) permitir.
+    O teto e o intervalo somam todas as finalidades (cota de e-mails).
 
     Devolve (motivo, espera, codigo): motivo None quando gerou, "teto" ou "intervalo"
     quando não gerou; espera em minutos; o código em texto, ou None.
@@ -446,7 +645,7 @@ def gerar_codigo_se_permitido(usuario, respeitar_intervalo=True):
             espera = espera_para_reenviar(usuario)
             if espera:
                 return "intervalo", espera, None
-        _, codigo = gerar_codigo_verificacao(usuario)
+        _, codigo = gerar_codigo_verificacao(usuario, finalidade)
     return None, 0, codigo
 
 
@@ -485,7 +684,8 @@ def solicitar_redefinicao(usuario, ip):
 
     Não devolve nada: a tela responde igual em todos os casos (RN-27).
     """
-    motivo, espera, codigo = gerar_codigo_se_permitido(usuario)
+    motivo, espera, codigo = gerar_codigo_se_permitido(
+        usuario, finalidade=CodigoVerificacao.Finalidade.REDEFINICAO)
     if codigo:
         enviar_codigo_redefinicao(usuario, codigo)
         registrar(LogSistema.Nivel.INFO, "Código de redefinição enviado",
@@ -497,10 +697,11 @@ def solicitar_redefinicao(usuario, ip):
                   f"Novo pedido para {usuario.email} antes do intervalo mínimo", ip=ip)
 
 
-def codigo_pendente(usuario):
-    """O código mais recente ainda não utilizado do usuário, ou None."""
+def codigo_pendente(usuario, finalidade=CodigoVerificacao.Finalidade.LOGIN):
+    """O código mais recente ainda não utilizado do usuário para a finalidade, ou None.
+    Um código de redefinição não vale no login, e vice-versa."""
     return (CodigoVerificacao.objects
-            .filter(usuario=usuario, utilizado=False)
+            .filter(usuario=usuario, utilizado=False, finalidade=finalidade)
             .order_by("-data_geracao").first())
 
 
@@ -758,6 +959,7 @@ def remover_colaborador(usuario, registrado_por):
     usuario.save()
     CodigoVerificacao.objects.filter(usuario=usuario).delete()
     AutenticadorTOTP.objects.filter(usuario=usuario).delete()
+    TrocaEmailPendente.objects.filter(usuario=usuario).delete()
 
     # O detalhe do log não leva o nome original, senão a pseudonimização seria inócua.
     registrar(LogSistema.Nivel.WARN, "Colaborador removido",

@@ -105,3 +105,20 @@
   background-color: #f1f3f7;
   color: #14213d;
 }
+
+/* Aviso de troca de e-mail aguardando confirmação */
+.vg-aviso-email {
+  background: #fbf1de;
+  color: #9a6e1f;
+  border: 1px solid #efd9ae;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+
+.vg-aviso-email a {
+  margin-left: 8px;
+  color: #14213d;
+  font-weight: 600;
+}

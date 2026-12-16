@@ -40,7 +40,9 @@ class UsuarioAdmin(UserAdmin):
     def get_readonly_fields(self, request, obj=None):
         if obj is None:   # na criação o campo é preenchido
             return [c for c in self.readonly_fields if c != "matricula"]
-        return self.readonly_fields
+        # O e-mail só muda pela tela de edição do RH, com confirmação no endereço novo:
+        # aqui ele seria um atalho para desviar o 2FA e a recuperação de senha.
+        return [*self.readonly_fields, "email"]
 
 #registra Reidentificacao no admin
 @admin.register(Reidentificacao)

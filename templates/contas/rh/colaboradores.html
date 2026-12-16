@@ -44,6 +44,7 @@
           {% elif c.is_active %}<span class="badge badge-ok">Ativa</span>
           {% elif c.pseudonimizado %}<span class="badge badge-idle">Pseudonimizado</span>
           {% else %}<span class="badge badge-expired">Desligado</span>{% endif %}
+          {% if c.troca_email and not c.troca_email.expirada %}<span class="badge badge-warn" title="Novo e-mail: {{ c.troca_email.novo_email }}">E-mail pendente de confirmação</span>{% endif %}
         </td>
         <td>
           {% if c.is_active %}

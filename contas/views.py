@@ -41,17 +41,21 @@ from contas.services import (
     ativar_autenticador,
     autenticador_de,
     bloqueado_por_forca_bruta,
+    cancelar_troca_email,
     codigo_pendente,
     confirmar_codigo,
+    confirmar_troca_email,
     conta_desativada,
     corrigir_matricula,
     criar_colaborador,
     definir_senha_definitiva,
     desativar_autenticador,
     enviar_codigo_login,
+    enviar_codigo_troca,
     erro_de_codigo,
     mensagem_teto,
     motivo_para_nao_remover,
+    pode_corrigir_email,
     pode_corrigir_matricula,
     pode_ser_editado,
     redefinir_senha_com_codigo,
@@ -62,6 +66,7 @@ from contas.services import (
     senha_minima,
     solicitar_redefinicao,
     totp_disponivel,
+    troca_pendente,
     usa_aplicativo,
     validar_colaborador,
     valor_legivel,
@@ -192,6 +197,8 @@ def _concluir_login(request, usuario, via_aplicativo=False):
     registrar(LogSistema.Nivel.INFO, "Login realizado", detalhe, usuario, ip)
     if usuario.senha_provisoria:
         return redirect("contas:definir_senha")
+    if troca_pendente(usuario) is not None:   # aviso da troca de e-mail no próximo acesso
+        return redirect("contas:confirmar_email")
     return redirect(destino or "core:inicio")
 
 CHAVE_MARCA_REENVIO = "reenvio_provisoria"
@@ -317,11 +324,26 @@ def editar_colaborador(request, usuario_id):
                 messages.info(request, "Nenhuma alteração para salvar.")
                 return redirect("core:rh_colaboradores")
 
-            aviso = f"Dados da matrícula {colaborador.matricula} atualizados."
+            aviso = (f"Dados da matrícula {colaborador.matricula} atualizados."
+                     if not set(alterados) <= {"email", "email_corrigido"} else "")
             if "departamento_id" in alterados:
                 aviso += (" Os treinamentos exigidos passam a ser os do departamento "
                           f"{valor_legivel(colaborador, 'departamento_id')}.")
-            messages.success(request, aviso)
+            if "email" in alterados and propria_conta:
+                aviso += (f" Enviamos um código para {dados['email']}: o seu e-mail só muda "
+                          "depois da confirmação.")
+            elif "email_corrigido" in alterados:
+                aviso += (f" E-mail corrigido para {dados['email']}. Como o colaborador ainda "
+                          "não acessou o sistema, a correção vale na hora e uma nova senha "
+                          "provisória foi enviada ao endereço corrigido; a anterior deixou de "
+                          "valer.")
+            elif "email" in alterados:
+                aviso += (f" O novo e-mail ({dados['email']}) fica pendente de confirmação: "
+                          "o colaborador confirma no próximo acesso, com o código enviado ao "
+                          "novo endereço.")
+            messages.success(request, aviso.strip())
+            if "email" in alterados and propria_conta:
+                return redirect("contas:confirmar_email")
             return redirect("core:rh_colaboradores")
         valores = request.POST
     else:
@@ -333,7 +355,9 @@ def editar_colaborador(request, usuario_id):
         "colaborador": colaborador,
         "propria_conta": propria_conta,
         "pode_corrigir_matricula": pode_corrigir_matricula(colaborador),
+        "pode_corrigir_email": pode_corrigir_email(colaborador),
         "usa_aplicativo": usa_aplicativo(colaborador),
+        "troca_email": troca_pendente(colaborador),
         "departamentos": Departamento.objects.all(),
         "grupos": Usuario.Grupo.choices,
         "valores": valores,
@@ -355,6 +379,57 @@ def corrigir_matricula_colaborador(request, usuario_id):
     else:
         messages.success(request, f"Matrícula corrigida de {anterior} para {colaborador.matricula}.")
     return redirect("contas:editar", usuario_id)
+
+@rh_obrigatorio
+def cancelar_troca_email_colaborador(request, usuario_id):
+    """O RH cancela uma troca de e-mail ainda não confirmada."""
+    if request.method != "POST":
+        return redirect("contas:editar", usuario_id)
+
+    colaborador = get_object_or_404(Usuario, pk=usuario_id)
+    erro = cancelar_troca_email(colaborador, request.user, ip_do_cliente(request))
+    if erro:
+        messages.error(request, erro)
+    else:
+        messages.success(request, f"Troca de e-mail da matrícula {colaborador.matricula} cancelada. "
+                                  "O e-mail atual continua valendo.")
+    return redirect("contas:editar", usuario_id)
+
+
+@login_required
+@limitar("confirmar_email")
+def confirmar_email(request):
+    """O dono da conta confirma o e-mail novo com o código enviado a ele (só a própria
+    conta: a pendência é sempre a do usuário logado)."""
+    troca = troca_pendente(request.user)
+    if troca is None:
+        messages.info(request, "Não há troca de e-mail pendente.")
+        return redirect("contas:meus_dados")
+
+    erro = None
+    if request.method == "POST":
+        ip = ip_do_cliente(request)
+        if "enviar" in request.POST:
+            erro = enviar_codigo_troca(request.user, ip)
+            if erro is None:
+                messages.success(request, f"Enviamos um código para {troca.novo_email}.")
+                return redirect("contas:confirmar_email")
+        else:
+            erro = confirmar_troca_email(request.user, request.POST.get("codigo"), ip)
+            if erro is None:
+                messages.success(request, f"E-mail alterado para {request.user.email}. Use-o "
+                                          "no próximo login.")
+                return redirect("contas:meus_dados")
+            if troca_pendente(request.user) is None:   # bloqueada ou vencida: já descartada
+                messages.error(request, erro)
+                return redirect("contas:meus_dados")
+        troca = troca_pendente(request.user) or troca
+
+    return render(request, "contas/confirmar_email.html", {
+        "erro": erro, "troca": troca,
+        "validade_min": settings.VIGENT["VALIDADE_CODIGO_TROCA_EMAIL_MIN"],
+    })
+
 
 @rh_obrigatorio
 def resetar_autenticador_colaborador(request, usuario_id):
@@ -583,7 +658,8 @@ def rh_colaboradores(request):
     if not departamento_id.isdigit():   # valor inválido na URL vira "todos", sem erro 500
         departamento_id = "TODOS"
 
-    colaboradores = Usuario.objects.select_related("departamento").order_by("nome", "pk")
+    colaboradores = (Usuario.objects.select_related("departamento", "troca_email__codigo")
+                     .order_by("nome", "pk"))
     if busca:
         colaboradores = colaboradores.filter(
             Q(matricula__icontains=busca) | Q(nome__icontains=busca) | Q(email__icontains=busca)

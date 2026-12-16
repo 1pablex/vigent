@@ -67,7 +67,7 @@ class EdicaoDeColaboradorTest(CenarioEdicao):
         self.assertContains(resposta, 'value="carlos@nortex.com.br"')
         self.assertContains(resposta, f'value="{self.financeiro.pk}" selected')
 
-    def test_deve_salvar_nome_cargo_e_email_e_registrar_antes_e_depois(self):
+    def test_deve_salvar_nome_e_cargo_e_deixar_o_email_novo_pendente(self):
         resposta = self.client.post(self.url(), self.dados(
             nome="Carlos Pereira Lima", cargo="Coordenador", email="  Carlos.Lima@Nortex.com.br "))
 
@@ -75,12 +75,14 @@ class EdicaoDeColaboradorTest(CenarioEdicao):
         self.colaborador.refresh_from_db()
         self.assertEqual(self.colaborador.nome, "Carlos Pereira Lima")
         self.assertEqual(self.colaborador.cargo, "Coordenador")
-        self.assertEqual(self.colaborador.email, "carlos.lima@nortex.com.br")   # RN-17
-        log = self.ultimo_log()
+        # o e-mail só muda depois do código enviado ao endereço novo (troca pendente)
+        self.assertEqual(self.colaborador.email, "carlos@nortex.com.br")
+        self.assertEqual(self.colaborador.troca_email.novo_email, "carlos.lima@nortex.com.br")   # RN-17
+        log = LogSistema.objects.get(evento="Colaborador alterado")
         self.assertEqual(log.nivel, LogSistema.Nivel.INFO)
         self.assertEqual(log.usuario, self.rh)
         self.assertIn("Cargo: Analista Financeiro → Coordenador", log.detalhe)
-        self.assertIn("E-mail: carlos@nortex.com.br → carlos.lima@nortex.com.br", log.detalhe)
+        self.assertNotIn("E-mail", log.detalhe)
 
     def test_mudar_de_departamento_troca_os_cursos_exigidos_e_mantem_o_certificado(self):
         hoje = timezone.localdate()

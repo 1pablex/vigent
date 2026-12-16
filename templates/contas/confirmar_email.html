@@ -1,0 +1,65 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vigent - Confirmar novo e-mail</title>
+<link rel="stylesheet" href="{% static 'css/inicio.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/cabecalho.css' %}">
+<link rel="stylesheet" href="{% static 'css/meus_dados.css' %}">
+</head>
+<body>
+
+<div class="container">
+
+  {% include "_cabecalho.html" %}
+
+  <div class="section-header">
+    <div>
+      <h2>Confirmar novo e-mail</h2>
+      <p>O e-mail de acesso só muda depois que você digitar o código enviado ao endereço novo.</p>
+    </div>
+  </div>
+
+  {% for m in messages %}
+    <div class="aviso aviso-{{ m.tags|default:'info' }}">{{ m }}</div>
+  {% endfor %}
+
+  <section class="dados-card seguranca-card">
+    <div class="dados-item-largo">
+      <p class="seguranca-texto">E-mail atual: <strong>{{ request.user.email }}</strong></p>
+      <p class="seguranca-texto">Novo e-mail: <strong>{{ troca.novo_email }}</strong>
+        {% if not troca.pelo_proprio %}(alteração feita pelo RH){% endif %}</p>
+
+      {% if erro %}<div class="aviso aviso-error">{{ erro }}</div>{% endif %}
+
+      {% if troca.codigo_enviado %}
+        <p class="seguranca-texto">Enviamos um código de 6 dígitos para {{ troca.novo_email }}. Ele vale por {{ validade_min }} minutos (até {{ troca.vence_em|date:"H:i" }}); se vencer, a troca é cancelada.</p>
+        <form method="post" class="seguranca-form">
+          {% csrf_token %}
+          <div class="seguranca-campos">
+            <label>Código de confirmação
+              <input type="text" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus>
+            </label>
+          </div>
+          <button type="submit" class="seguranca-botao">Confirmar novo e-mail</button>
+        </form>
+        <form method="post" class="seguranca-form">
+          {% csrf_token %}
+          <button type="submit" name="enviar" value="1" class="seguranca-botao seguranca-botao-claro">Reenviar código</button>
+        </form>
+      {% else %}
+        <p class="seguranca-texto">Para confirmar, enviaremos um código para {{ troca.novo_email }}. Ele vale por {{ validade_min }} minutos. Se este endereço não for seu ou estiver errado, não confirme: procure o setor de RH.</p>
+        <form method="post" class="seguranca-form">
+          {% csrf_token %}
+          <button type="submit" name="enviar" value="1" class="seguranca-botao">Enviar código</button>
+        </form>
+      {% endif %}
+      <p class="seguranca-texto" style="margin-top:16px"><a href="{% url 'core:inicio' %}">Confirmar depois</a></p>
+    </div>
+  </section>
+
+</div>
+
+</body>
+</html>

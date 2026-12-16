@@ -260,15 +260,23 @@ class Reidentificacao(models.Model):
 
 
 class CodigoVerificacao(models.Model):
-    """Segundo fator enviado por api brevo (RN-25).
+    """Código de 6 dígitos enviado por e-mail pela API do Brevo (RN-25).
 
     O código não é gravado: fica só o HMAC-SHA256 dele, com chave derivada da SECRET_KEY
     Sem a SECRET_KEY, que não fica no banco, não dá para ficar testando n codigos.
+    A finalidade separa os usos: um código só vale para aquilo que o gerou.
     """
 
     SAL_HMAC = "vigent.contas.CodigoVerificacao"
 
+    class Finalidade(models.TextChoices):
+        LOGIN = "LOGIN", "Segundo fator do login"
+        REDEFINICAO = "REDEFINICAO", "Redefinição de senha"
+        TROCA_EMAIL = "TROCA_EMAIL", "Confirmação de troca de e-mail"
+
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="codigos")
+    finalidade = models.CharField(max_length=12, choices=Finalidade.choices,
+                                  default=Finalidade.LOGIN)
     codigo_hash = models.CharField(max_length=64, editable=False)
     data_geracao = models.DateTimeField(auto_now_add=True)
     data_expiracao = models.DateTimeField()
@@ -371,3 +379,44 @@ class AutenticadorTOTP(models.Model):
             atual.save(update_fields=["tentativas_erradas", "bloqueado_ate"])
         self.tentativas_erradas, self.bloqueado_ate = atual.tentativas_erradas, atual.bloqueado_ate
         return bloqueou
+
+
+class TrocaEmailPendente(models.Model):
+    """Troca de e-mail aguardando o código enviado ao endereço novo.
+
+    O usuario.email só muda depois do código válido. Quem confirma é sempre o dono da
+    conta: o próprio RH, quando trocou o seu, ou o colaborador, no próximo acesso. A
+    pendência vence junto com o código mais recente; antes do primeiro envio ela aguarda.
+    """
+
+    usuario = models.OneToOneField(Usuario, on_delete=models.CASCADE, related_name="troca_email")
+    novo_email = models.EmailField(max_length=254)
+    solicitado_por = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True,
+                                       related_name="+")
+    solicitado_em = models.DateTimeField(auto_now_add=True)
+    codigo = models.ForeignKey(CodigoVerificacao, on_delete=models.SET_NULL, null=True,
+                               blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "troca de e-mail pendente"
+        verbose_name_plural = "trocas de e-mail pendentes"
+
+    def __str__(self):
+        return f"Troca de e-mail pendente de {self.usuario}"
+
+    @property
+    def pelo_proprio(self):
+        return self.solicitado_por_id == self.usuario_id
+
+    @property
+    def codigo_enviado(self):
+        return self.codigo_id is not None
+
+    @property
+    def expirada(self):
+        """O código enviado venceu ou foi bloqueado sem confirmação."""
+        return self.codigo is not None and not self.codigo.valido
+
+    @property
+    def vence_em(self):
+        return self.codigo.data_expiracao if self.codigo is not None else None
