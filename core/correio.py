@@ -120,6 +120,23 @@ def enviar_codigo_verificacao(usuario, codigo):
     )
     return _enviar(usuario.email, assunto, corpo, "Código de verificação", segredo=codigo)
 
+def enviar_codigo_troca_email(usuario, novo_email, codigo):
+    """Confirmação da troca de e-mail: o código vai só para o endereço novo."""
+    minutos = settings.VIGENT["VALIDADE_CODIGO_TROCA_EMAIL_MIN"]
+    assunto = "Confirme o seu novo e-mail no Vigent"
+    corpo = (
+        f"Olá, {usuario.get_short_name()}.\n\n"
+        f"Recebemos um pedido para que este passe a ser o e-mail de acesso da sua conta "
+        f"no Vigent.\n\n"
+        f"Código de confirmação: {codigo}\n\n"
+        f"Ele vale por {minutos} minutos e só pode ser usado uma vez. Digite-o em: "
+        f"{_link('contas:confirmar_email')}\n\n"
+        f"Se você não reconhece este pedido, ignore este e-mail: o endereço só muda depois "
+        f"da confirmação."
+    )
+    return _enviar(novo_email, assunto, corpo, "Confirmação de troca de e-mail", segredo=codigo)
+
+
 def enviar_codigo_redefinicao(usuario, codigo):
     """Redefinição de senha - código enviado por e-mail."""
     assunto = "Redefinição de senha Vigent"

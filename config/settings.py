@@ -218,6 +218,9 @@ VIGENT = {
     "VALIDADE_CODIGO_2FA_MIN": 5,
     "MAX_TENTATIVAS_CODIGO": 5,
     "INTERVALO_REENVIO_CODIGO_MIN": 5,   # tempo mínimo entre dois códigos de 2FA
+    # Código enviado ao endereço novo na troca de e-mail: a pessoa precisa abrir outra caixa
+    # de entrada, então vale mais que o do login. A troca pendente vence junto com ele.
+    "VALIDADE_CODIGO_TROCA_EMAIL_MIN": 15,
     # Teto de códigos por usuário (2FA e redefinição), para proteger a cota do Brevo.
     "MAX_CODIGOS_POR_HORA": 5,
     "MAX_CODIGOS_POR_DIA": 10,
@@ -248,6 +251,7 @@ VIGENT = {
         "reenviar_senha_provisoria": {"por_ip": 10, "por_identificador": 5, "janela_min": 15},
         "totp_ativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "totp_desativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+        "confirmar_email": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
     },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica

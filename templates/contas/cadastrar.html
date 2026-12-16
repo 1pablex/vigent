@@ -32,7 +32,8 @@
       <div class="field"><div class="q-lbl">Nome completo</div>
         <input class="txt" name="nome" value="{{ valores.nome }}" placeholder="Nome e sobrenome"{% if colaborador %} autofocus{% endif %}></div>
       <div class="field"><div class="q-lbl">E-mail corporativo</div>
-        <input class="txt" name="email" value="{{ valores.email }}" placeholder="nome.sobrenome@nortex.com.br"></div>
+        <input class="txt" name="email" value="{{ valores.email }}" placeholder="nome.sobrenome@nortex.com.br">
+        {% if colaborador %}<div class="sub" style="margin-top:4px">{% if pode_corrigir_email %}O colaborador ainda não acessou o sistema: a correção do e-mail vale na hora e uma nova senha provisória vai para o endereço corrigido.{% else %}Um e-mail novo só vale depois da confirmação pelo código enviado a ele.{% endif %}</div>{% endif %}</div>
       <div class="field"><div class="q-lbl">Cargo</div>
         <input class="txt" name="cargo" value="{{ valores.cargo }}" placeholder="Analista, Técnico, Assistente…"></div>
       <div class="field"><div class="q-lbl">Departamento</div>
@@ -89,6 +90,22 @@
     <input class="txt mono" name="matricula" maxlength="20" placeholder="Matrícula correta" required
            style="max-width:240px">
     <button class="btn btn-ghost">Corrigir matrícula</button>
+  </form>
+</div>
+{% endif %}
+
+{% if troca_email %}
+<div class="card">
+  <h2 style="margin-top:0">E-mail pendente de confirmação</h2>
+  <p class="sub" style="margin:0 0 12px">Novo e-mail: <strong class="mono">{{ troca_email.novo_email }}</strong>.
+    Solicitado por {{ troca_email.solicitado_por.nome|default:"-" }} em {{ troca_email.solicitado_em|date:"d/m/Y H:i" }}.
+    {% if troca_email.codigo_enviado %}Código enviado ao novo endereço; vence às {{ troca_email.vence_em|date:"H:i" }}.
+    {% else %}Aguardando o colaborador pedir o código no próximo acesso.{% endif %}
+    Até a confirmação, o login e os avisos continuam no e-mail atual ({{ colaborador.email }}).</p>
+  <form method="post" action="{% url 'contas:cancelar_troca_email' colaborador.pk %}"
+        data-confirmar="Cancelar a troca para {{ troca_email.novo_email }}? O e-mail atual continua valendo.">
+    {% csrf_token %}
+    <button class="btn btn-ghost">Cancelar troca</button>
   </form>
 </div>
 {% endif %}
