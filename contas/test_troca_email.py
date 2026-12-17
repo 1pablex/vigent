@@ -16,12 +16,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from auditoria.models import EmailEnviado, LogSistema
+from auditoria.services import mascarar_email
 from contas.admin import UsuarioAdmin
 from contas.models import CodigoVerificacao, TrocaEmailPendente
 from contas.services import (
     corrigir_email_antes_do_primeiro_acesso,
     gerar_codigo_verificacao,
-    mascarar_email,
     remover_colaborador,
     troca_pendente,
 )
@@ -90,7 +90,7 @@ class TrocaPeloRhTest(CenarioTroca):
         self.assertFalse(troca.codigo_enviado)
         self.enviar_troca.assert_not_called()   # venceria antes do próximo acesso
         log = LogSistema.objects.get(evento="Troca de e-mail solicitada")
-        self.assertIn("ca***@nortex.com.br → ca***@nortex.com.br", log.detalhe)
+        self.assertIn("ca***@no****.com.br → ca***@no****.com.br", log.detalhe)
         self.assertNotIn("carlos.novo@", log.detalhe)
 
     def test_rh_ve_a_troca_pendente_na_lista_e_na_edicao(self):
@@ -123,7 +123,7 @@ class TrocaPeloRhTest(CenarioTroca):
         self.assertFalse(TrocaEmailPendente.objects.exists())
         log = LogSistema.objects.get(evento="E-mail alterado")
         self.assertEqual((log.nivel, log.usuario), (LogSistema.Nivel.WARN, self.carlos))
-        self.assertIn("ca***@nortex.com.br → ca***@nortex.com.br", log.detalhe)
+        self.assertIn("ca***@no****.com.br → ca***@no****.com.br", log.detalhe)
         self.assertNotIn("carlos@", log.detalhe)
 
     def test_reenvio_respeita_o_intervalo(self):
@@ -280,7 +280,7 @@ class CorrecaoAntesDoPrimeiroAcessoTest(CenarioTroca):
         self.editar(self.novato, email="joao.silva@nortex.com.br")
         log = LogSistema.objects.get(evento="E-mail corrigido")
         self.assertEqual(log.nivel, LogSistema.Nivel.WARN)
-        self.assertIn("jo***@nortex.com.br → jo***@nortex.com.br", log.detalhe)
+        self.assertIn("jo***@no****.com.br → jo***@no****.com.br", log.detalhe)
         self.assertNotIn("joao.silva", log.detalhe)
         self.assertNotIn("joao.siva", log.detalhe)
 
@@ -348,7 +348,7 @@ class AuditoriaEAdminTest(CenarioTroca):
         self.assertNotIn(codigo, CodigoVerificacao.objects.get().codigo_hash)
 
     def test_mascara_de_email(self):
-        self.assertEqual(mascarar_email("carlos@nortex.com.br"), "ca***@nortex.com.br")
+        self.assertEqual(mascarar_email("carlos@nortex.com.br"), "ca***@no****.com.br")
         self.assertEqual(mascarar_email("x"), "***")
 
     def test_admin_nao_edita_o_email_de_conta_existente(self):

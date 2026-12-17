@@ -25,6 +25,7 @@ urlpatterns = [
     path("aceitar-termo/", views.aceitar_termo, name="aceitar_termo"),
     path("politica-privacidade/", views.ver_politica_privacidade, name="politica_privacidade"),
     path("meus-dados/", views.meus_dados, name="meus_dados"),
+    path("meus-dados/exportar/", views.exportar_meus_dados, name="exportar_dados"),
     path("meus-dados/autenticador/ativar/", views.ativar_aplicativo_autenticador,
          name="totp_ativar"),
     path("meus-dados/autenticador/desativar/", views.desativar_aplicativo_autenticador,

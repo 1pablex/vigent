@@ -18,7 +18,8 @@
     <div><div class="sec-k">01 · Eventos</div>
       <h2 class="sec-t">Logs do sistema</h2>
       <div class="sub">Registro cronológico dos eventos. Somente leitura,
-        retenção de 90 dias.</div></div>
+        retenção de 90 dias. Nome, e-mail e IP aparecem mascarados: "Ver completo" mostra o
+        registro inteiro e fica registrado na auditoria.</div></div>
     <form method="get" style="display:flex;gap:9px;flex-wrap:wrap">
       <input class="search" name="busca" value="{{ busca }}" placeholder="Buscar evento ou detalhe">
       <select class="search" name="nivel" data-envio-automatico>
@@ -46,7 +47,7 @@
   <div class="card" style="overflow-x:auto">
     <table>
       <thead><tr><th>Data / hora</th><th>Nível</th><th>Evento</th><th>Usuário</th>
-        <th>Detalhe</th><th>IP</th></tr></thead>
+        <th>Detalhe</th><th>IP</th><th></th></tr></thead>
       <tbody>
         {% for log in pagina_logs %}
         <tr>
@@ -54,11 +55,12 @@
           <td><span class="lvl lvl-{{ log.nivel }}">{{ log.get_nivel_display }}</span></td>
           <td>{{ log.evento }}</td>
           <td class="mono">{{ log.usuario.matricula|default:"sistema" }}</td>
-          <td>{{ log.detalhe }}</td>
-          <td class="mono">{{ log.ip|default:"-" }}</td>
+          <td data-campo="detalhe">{{ log.detalhe_mascarado }}</td>
+          <td class="mono" data-campo="ip">{{ log.ip_mascarado }}</td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'log' log.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="empty">Nenhum evento registrado.</td></tr>
+        <tr><td colspan="7" class="empty">Nenhum evento registrado.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -132,22 +134,23 @@
   <div class="card" style="overflow-x:auto">
     <table>
       <thead><tr><th>Data / hora</th><th>Tipo</th><th>Destinatário</th><th>Assunto</th>
-        <th>Status</th><th>Mensagem</th></tr></thead>
+        <th>Status</th><th>Mensagem</th><th></th></tr></thead>
       <tbody>
         {% for email in pagina_email %}
         <tr>
           <td class="mono">{{ email.data_hora|date:"d/m/Y H:i:s" }}</td>
           <td>{{ email.tipo }}</td>
-          <td class="mono">{{ email.destinatario }}</td>
-          <td>{{ email.assunto }}</td>
+          <td class="mono" data-campo="destinatario">{{ email.destinatario_mascarado }}</td>
+          <td data-campo="assunto">{{ email.assunto_mascarado }}</td>
           <td>
             {% if email.entregue %}<span class="lvl lvl-OK">Entregue</span>
             {% else %}<span class="lvl lvl-ERRO">Falhou</span>{% endif %}
           </td>
-          <td>{{ email.erro|default:"-" }}</td>
+          <td data-campo="erro">{{ email.erro_mascarado }}</td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'email' email.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="empty">Nenhuma mensagem enviada.</td></tr>
+        <tr><td colspan="7" class="empty">Nenhuma mensagem enviada.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -174,23 +177,24 @@
   <div class="card" style="overflow-x:auto">
     <table>
       <thead><tr><th>Data / hora</th><th>Identificação</th><th>Evento</th><th>Grupo</th>
-        <th>IP</th><th>Resultado</th></tr></thead>
+        <th>IP</th><th>Resultado</th><th></th></tr></thead>
       <tbody>
         {% for acesso in pagina_acesso %}
         <tr>
           <td class="mono">{{ acesso.data_hora|date:"d/m/Y H:i" }}</td>
-          <td class="mono">{{ acesso.identificacao }}</td>
+          <td class="mono" data-campo="identificacao">{{ acesso.identificacao_mascarada }}</td>
           <td>{{ acesso.evento }}</td>
           <td>{{ acesso.grupo }}</td>
-          <td class="mono">{{ acesso.ip|default:"-" }}</td>
+          <td class="mono" data-campo="ip">{{ acesso.ip_mascarado }}</td>
           <td>
             {% if acesso.resultado == "Autorizado" %}<span class="lvl lvl-OK">{{ acesso.resultado }}</span>
             {% elif acesso.resultado == "Bloqueado temporariamente" %}<span class="lvl lvl-ERRO">{{ acesso.resultado }}</span>
             {% else %}<span class="lvl lvl-WARN">{{ acesso.resultado }}</span>{% endif %}
           </td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'acesso' acesso.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="empty">Nenhum acesso registrado.</td></tr>
+        <tr><td colspan="7" class="empty">Nenhum acesso registrado.</td></tr>
         {% endfor %}
       </tbody>
     </table>

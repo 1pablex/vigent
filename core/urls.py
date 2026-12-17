@@ -20,6 +20,8 @@ urlpatterns = [
     path("rh/colaboradores/<int:usuario_id>/reenviar-senha/", views_contas.rh_reenviar_senha_provisoria,
          name="rh_reenviar_senha"),
     path("rh/auditoria/", views_auditoria.rh_auditoria, name="rh_auditoria"),
+    path("rh/auditoria/<str:tipo>/<int:registro_id>/revelar/", views_auditoria.revelar_registro,
+         name="rh_auditoria_revelar"),
     path("rh/dashboard/", views.rh_dashboard, name="rh_dashboard"),
     path("rh/conformidade/", views.rh_conformidade, name="rh_conformidade"),
     path("rh/reciclagem/<int:usuario_id>/<int:curso_id>/", views_avaliacoes.rh_solicitar_reciclagem,

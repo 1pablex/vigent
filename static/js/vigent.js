@@ -5,6 +5,8 @@
 //   data-envio-automatico   <select> que envia o formulário ao trocar a opção (filtros)
 //   data-confirmar="texto"  <form> ou botão que pede confirmação antes de enviar
 //   data-imprimir           botão que abre a impressão da página (certificado)
+//   data-revelar            <form> do "Ver completo" da auditoria: busca o registro inteiro
+//                           (POST com CSRF) e troca o texto mascarado da linha pelo completo
 (function () {
   "use strict";
 
@@ -32,6 +34,41 @@
   document.querySelectorAll("[data-imprimir]").forEach(function (botao) {
     botao.addEventListener("click", function () {
       window.print();
+    });
+  });
+
+  // textContent (nunca innerHTML): o valor revelado é exibido como texto, sem virar HTML.
+  document.querySelectorAll("form[data-revelar]").forEach(function (formulario) {
+    formulario.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      const botao = formulario.querySelector("button");
+      botao.disabled = true;
+      fetch(formulario.action, {
+        method: "POST",
+        body: new FormData(formulario),
+        credentials: "same-origin",
+        headers: {"Accept": "application/json"}
+      })
+        .then(function (resposta) {
+          if (!resposta.ok) {
+            throw new Error(String(resposta.status));
+          }
+          return resposta.json();
+        })
+        .then(function (dados) {
+          const linha = formulario.closest("tr");
+          Object.keys(dados.campos).forEach(function (campo) {
+            const celula = linha.querySelector('[data-campo="' + campo + '"]');
+            if (celula) {
+              celula.textContent = dados.campos[campo];
+            }
+          });
+          botao.textContent = "Revelado";
+        })
+        .catch(function () {
+          botao.disabled = false;
+          botao.textContent = "Tente de novo";
+        });
     });
   });
 })();

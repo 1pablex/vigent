@@ -221,7 +221,9 @@ class RemoverColaboradorTestCase(TestCase):
         self.assertRedirects(resposta, self.reverse("core:rh_colaboradores"))
 
         self.colaborador.refresh_from_db()
-        pseudonimo = f"colab{self.colaborador.matricula}"
+        # pseudônimo aleatório, que também substitui a matrícula
+        pseudonimo = self.colaborador.matricula
+        self.assertRegex(pseudonimo, r"^DESL-[0-9A-F]{8}$")
         self.assertEqual(self.colaborador.nome, pseudonimo)
         # o e-mail é sempre gravado em minúsculas (RN-17); a matrícula, em maiúsculas
         self.assertEqual(self.colaborador.email, f"{pseudonimo.lower()}@pseudonimizado.invalid")
@@ -231,6 +233,9 @@ class RemoverColaboradorTestCase(TestCase):
         self.assertFalse(self.colaborador.has_usable_password())
 
         cofre = Reidentificacao.objects.get(usuario=self.colaborador)
+        self.assertEqual(cofre.matricula, "T004")
+        self.assertEqual(cofre.pseudonimo, pseudonimo)
+        self.assertEqual(cofre.cargo_original, "Analista")
         self.assertEqual(cofre.nome_original, "Maria Souza")
         self.assertEqual(cofre.email_original, "maria@nortex.com.br")
         self.assertEqual(cofre.registrado_por, self.rh)
@@ -238,6 +243,7 @@ class RemoverColaboradorTestCase(TestCase):
 
         log = LogSistema.objects.get(evento="Colaborador removido")
         self.assertNotIn("Maria", log.detalhe)
+        self.assertNotIn("T004", log.detalhe)
 
     def test_remover_mantem_certificados(self):
         curso = Curso.objects.create(nome="NR-10", categoria="Segurança")
@@ -295,7 +301,8 @@ class ExpurgoReidentificacaoTestCase(TestCase):
         self.assertFalse(type(self.cofre).objects.filter(pk=self.cofre.pk).exists())
 
         self.colaborador.refresh_from_db()
-        self.assertEqual(self.colaborador.nome, f"colab{self.colaborador.matricula}")
+        self.assertEqual(self.colaborador.nome, self.colaborador.matricula)
+        self.assertTrue(self.colaborador.nome.startswith("DESL-"))
         self.assertTrue(self.colaborador.pseudonimizado)
 
         from auditoria.models import LogSistema
