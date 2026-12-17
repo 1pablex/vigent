@@ -84,6 +84,17 @@
     </div>
   </section>
 
+  <section class="dados-card seguranca-card" aria-labelledby="titulo-exportar">
+    <div class="dados-item-largo">
+      <h3 id="titulo-exportar">Exportar meus dados</h3>
+      <p class="seguranca-texto">Baixe um arquivo JSON com tudo o que o Vigent guarda sobre você: cadastro, aceites da política de privacidade, presenças e progresso nos cursos, avaliações de reação, tentativas e notas das provas e certificados (LGPD, art. 18, II e V).</p>
+      <form method="post" action="{% url 'contas:exportar_dados' %}">
+        {% csrf_token %}
+        <button type="submit" class="seguranca-botao">Exportar meus dados</button>
+      </form>
+    </div>
+  </section>
+
 </div>
 
 </body>

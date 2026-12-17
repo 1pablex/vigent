@@ -18,7 +18,12 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from auditoria.models import EmailEnviado, LogSistema, RegistroAcesso
-from auditoria.services import registrar, registrar_acesso
+from auditoria.services import (
+    mascarar_email,
+    pseudonimizar_trilha,
+    registrar,
+    registrar_acesso,
+)
 from contas.autenticador import passo_do_codigo
 from contas.cifra import CifraIndisponivelError, cifra_disponivel, cifrar, recifrar
 from contas.models import (
@@ -85,7 +90,8 @@ def gerar_senha_provisoria(tamanho=10):
 
 def validar_matricula(bruta, ignorar=None):
     """Matrícula original informada pelo RH: obrigatória, no formato de
-    VIGENT["MATRICULA_FORMATO"] e única, inclusive entre desligados.
+    VIGENT["MATRICULA_FORMATO"] e única. A de um desligado sai do cadastro na
+    pseudonimização, mas fica reservada enquanto o cofre de reidentificação a guardar.
 
     Devolve (erro, matricula normalizada). `ignorar` é a conta que está sendo corrigida.
     """
@@ -98,12 +104,12 @@ def validar_matricula(bruta, ignorar=None):
     dona = Usuario.objects.filter(matricula=matricula)
     if ignorar is not None:
         dona = dona.exclude(pk=ignorar.pk)
-    dona = dona.first()
-    if dona is not None and dona.pseudonimizado:
-        return (f"A matrícula {matricula} pertence a um colaborador desligado e não pode ser "
-                "reutilizada."), None
-    if dona is not None:
+    if dona.exists():
         return f"Já existe colaborador com a matrícula {matricula}.", None
+    if Reidentificacao.objects.filter(matricula=matricula).exists():
+        return (f"A matrícula {matricula} pertence a um colaborador desligado e não pode ser "
+                "reutilizada enquanto os dados originais estiverem no cofre de "
+                "reidentificação."), None
     return None, matricula
 
 
@@ -382,13 +388,7 @@ def alterar_colaborador(colaborador, dados, alterado_por):
     return None, alterados + marca_email
 
 
-#Troca de e-mail com confirmação no endereço novo
-def mascarar_email(email):
-    """Endereço para a auditoria: "carlos@nortex.com.br" vira "ca***@nortex.com.br"."""
-    local, _, dominio = (email or "").partition("@")
-    return f"{local[:2]}***@{dominio}" if dominio else "***"
-
-
+#Troca de e-mail com confirmação no endereço novo (os endereços vão mascarados no log)
 def _descartar_troca(troca, evento, motivo, usuario=None, ip=None):
     troca.delete()
     registrar(LogSistema.Nivel.WARN, evento,
@@ -911,10 +911,21 @@ def publicar_termo(dados, publicado_por, ip):
 #RN-34/RN-35 desligamento e pseudonimização
 DIAS_COFRE_REIDENTIFICACAO = 90
 DOMINIO_PSEUDONIMO = "pseudonimizado.invalid"
+PREFIXO_PSEUDONIMO = "DESL-"
 
 
-def pseudonimo_de(usuario):
-    return f"colab{usuario.matricula}"
+def gerar_pseudonimo():
+    """Pseudônimo aleatório (DESL-3F9A2C1B), sem relação com a matrícula: quem conhece a
+    matrícula não chega ao desligado. Vale como matrícula no formato padrão."""
+    while True:
+        pseudonimo = f"{PREFIXO_PSEUDONIMO}{secrets.token_hex(4).upper()}"
+        if not (Usuario.objects.filter(matricula=pseudonimo).exists()
+                or Reidentificacao.objects.filter(pseudonimo=pseudonimo).exists()):
+            return pseudonimo
+
+
+def email_pseudonimo(pseudonimo):
+    return f"{pseudonimo.lower()}@{DOMINIO_PSEUDONIMO}"
 
 
 def motivo_para_nao_remover(usuario, removido_por):
@@ -927,16 +938,18 @@ def motivo_para_nao_remover(usuario, removido_por):
 @transaction.atomic
 def remover_colaborador(usuario, registrado_por):
     """
-    Desliga o colaborador: substitui nome e e-mail por colab<matrícula>, guarda os
-    originais no cofre de reidentificação (expurgo em 90 dias) e encerra o acesso.
-    Nada é apagado: histórico de treinamento e certificados continuam vinculados
-    ao mesmo registro (LGPD, art. 16, I).
+    Desliga o colaborador: substitui matrícula, nome e e-mail por um pseudônimo aleatório,
+    apaga o cargo, guarda os originais no cofre de reidentificação (expurgo em 90 dias),
+    pseudonimiza a trilha de auditoria e encerra o acesso. Nada é apagado: histórico de
+    treinamento e certificados continuam vinculados ao mesmo registro (LGPD, art. 16, I).
     """
     usuario = Usuario.objects.select_for_update().get(pk=usuario.pk)
     if usuario.pseudonimizado:
         return usuario
 
-    pseudonimo = pseudonimo_de(usuario)
+    original = {"matricula": usuario.matricula, "nome": usuario.nome, "email": usuario.email,
+                "primeiro_nome": usuario.get_short_name()}
+    pseudonimo = gerar_pseudonimo()
     hoje = timezone.localdate()
     Reidentificacao.objects.create(
         usuario=usuario,
@@ -950,8 +963,11 @@ def remover_colaborador(usuario, registrado_por):
         data_exclusao=hoje + timedelta(days=DIAS_COFRE_REIDENTIFICACAO),
     )
 
+    # o save() recusa mudar a matrícula; a pseudonimização é a exceção prevista
+    Usuario.objects.filter(pk=usuario.pk).update(matricula=pseudonimo)
+    usuario.matricula = pseudonimo
     usuario.nome = pseudonimo
-    usuario.email = f"{pseudonimo}@{DOMINIO_PSEUDONIMO}"
+    usuario.email = email_pseudonimo(pseudonimo)
     usuario.cargo = ""
     usuario.is_active = False
     usuario.pseudonimizado = True
@@ -961,9 +977,14 @@ def remover_colaborador(usuario, registrado_por):
     AutenticadorTOTP.objects.filter(usuario=usuario).delete()
     TrocaEmailPendente.objects.filter(usuario=usuario).delete()
 
-    # O detalhe do log não leva o nome original, senão a pseudonimização seria inócua.
+    pseudonimizar_trilha(pseudonimo=pseudonimo, email_pseudonimo=usuario.email,
+                         usuario_id=usuario.pk, **original)
+
+    # O detalhe do log não leva nenhum dado original, senão a pseudonimização seria inócua.
     registrar(LogSistema.Nivel.WARN, "Colaborador removido",
-              f"Matrícula {usuario.matricula} desligada - dados substituídos por {pseudonimo}",
+              f"Colaborador desligado: matrícula, nome e e-mail substituídos por {pseudonimo} "
+              "no cadastro e na trilha de auditoria; originais no cofre de reidentificação "
+              f"até {hoje + timedelta(days=DIAS_COFRE_REIDENTIFICACAO):%d/%m/%Y}",
               registrado_por)
     return usuario
 

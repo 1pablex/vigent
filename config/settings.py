@@ -252,6 +252,9 @@ VIGENT = {
         "totp_ativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "totp_desativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "confirmar_email": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
+        # "Ver completo" da auditoria e exportação dos dados do titular (LGPD)
+        "revelar_auditoria": {"por_ip": 60, "por_identificador": 30, "janela_min": 10},
+        "exportar_dados": {"por_ip": 10, "por_identificador": 5, "janela_min": 60},
     },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica

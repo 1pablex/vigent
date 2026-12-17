@@ -209,11 +209,13 @@ class PseudonimizacaoComMatriculaNovaTest(CenarioMatricula):
         for usuario in (self.novato, longa):
             remover_colaborador(usuario, self.rh)
 
-        # Assert
+        # Assert: a matrícula vira o pseudônimo e a original fica só no cofre
         self.novato.refresh_from_db()
-        self.assertEqual(self.novato.nome, "colabNTX-1024")
-        self.assertEqual(self.novato.email, "colabntx-1024@pseudonimizado.invalid")
-        self.assertEqual(self.novato.matricula, "NTX-1024")   # a matrícula fica
+        pseudonimo = self.novato.matricula
+        self.assertRegex(pseudonimo, r"^DESL-[0-9A-F]{8}$")
+        self.assertEqual(self.novato.nome, pseudonimo)
+        self.assertEqual(self.novato.email, f"{pseudonimo.lower()}@pseudonimizado.invalid")
+        self.assertNotIn("1024", pseudonimo)
         cofre = Reidentificacao.objects.get(usuario=longa)
         self.assertEqual(cofre.matricula, "NTX-ABCDEFGHIJ-12345")
-        self.assertEqual(cofre.pseudonimo, "colabNTX-ABCDEFGHIJ-12345")
+        self.assertEqual(cofre.pseudonimo, Usuario.objects.get(pk=longa.pk).matricula)

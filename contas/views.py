@@ -3,6 +3,7 @@
 As regras ficam em contas/services.py; aqui ficam a requisição, a sessão, as mensagens
 da tela.
 """
+import json
 import time
 
 from django.conf import settings
@@ -10,9 +11,12 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_not_required, login_required
 from django.core.paginator import Paginator
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.safestring import mark_safe
 
@@ -75,6 +79,7 @@ from contas.services import (
 from contas.services import reenviar_senha_provisoria as servico_reenviar_senha_provisoria
 from contas.sessao import marcar_sessao_ativa
 from contas.termos import formatar_termo
+from core.services import dados_do_titular
 
 
 def _destino_seguro(request, destino):
@@ -572,6 +577,28 @@ def meus_dados(request):
         "usuario": usuario, "aceite": request.user.ultimo_aceite,
         "autenticador": autenticador_de(request.user), "totp_disponivel": totp_disponivel(),
     })
+
+
+@login_required
+@limitar("exportar_dados")
+def exportar_meus_dados(request):
+    """LGPD, art. 18, II e V - o titular baixa os próprios dados em JSON.
+
+    Sem nenhum id na URL: só request.user, então não há como pedir os dados de outra
+    pessoa. POST com CSRF, porque gera registro na auditoria.
+    """
+    if request.method != "POST":
+        return redirect("contas:meus_dados")
+    conteudo = json.dumps(dados_do_titular(request.user), cls=DjangoJSONEncoder,
+                          ensure_ascii=False, indent=2)
+    registrar(LogSistema.Nivel.INFO, "Dados pessoais exportados",
+              "Exportação pelo próprio titular (LGPD, art. 18, II e V)",
+              request.user, ip_do_cliente(request))
+    resposta = HttpResponse(conteudo, content_type="application/json; charset=utf-8")
+    resposta["Content-Disposition"] = (
+        f'attachment; filename="vigent-meus-dados-{timezone.localdate():%Y%m%d}.json"')
+    resposta["Cache-Control"] = "no-store"
+    return resposta
 
 
 CHAVE_ATIVACAO_TOTP = "ativacao_totp"

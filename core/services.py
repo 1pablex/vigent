@@ -1,5 +1,6 @@
 """Regras transversais de agregação: matriz e índice de conformidade, indicadores do
-painel e qualidade percebida (RF-14 a RF-16, RF-30, RN-38 a RN-40).
+painel e qualidade percebida (RF-14 a RF-16, RF-30, RN-38 a RN-40), e a exportação dos
+dados do titular (LGPD, art. 18, II e V), que junta o que cada app guarda sobre ele.
 
 As regras de cada domínio ficam nos services dos apps (contas, treinamentos, avaliacoes,
 certificacao e auditoria). Dependências: só models; core.services fica no topo e nenhum
@@ -9,11 +10,12 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.db.models import Avg, Count
+from django.utils import timezone
 
-from avaliacoes.models import AvaliacaoReacao
+from avaliacoes.models import AvaliacaoReacao, RespostaProva
 from certificacao.models import Certificado
-from contas.models import Usuario
-from treinamentos.models import Curso, CursoDepartamento
+from contas.models import AceiteTermo, Usuario
+from treinamentos.models import Curso, CursoDepartamento, Presenca, ProgressoAula
 
 
 def matriz_conformidade():
@@ -195,4 +197,73 @@ def qualidade_percebida(linhas):
         "taxa_conclusao": taxa_conclusao,
         "nota_media_prova": round(nota_media_prova, 1),
         "media_reacao": media_reacao,
+    }
+
+
+#LGPD art. 18, II e V - exportação dos dados do titular
+def _quando(valor):
+    """Data e hora no fuso do Vigent, em ISO 8601 (o JSON não tem tipo de data)."""
+    if valor is None:
+        return None
+    if hasattr(valor, "tzinfo"):
+        return timezone.localtime(valor).isoformat(timespec="seconds")
+    return valor.isoformat()
+
+
+def dados_do_titular(usuario):
+    """Tudo o que o Vigent guarda sobre o titular, pronto para virar JSON.
+
+    Fica de fora o que é segredo de segurança e não dado do titular: hash da senha,
+    sessão, códigos de verificação e o segredo do aplicativo autenticador.
+    """
+    usuario = Usuario.objects.select_related("departamento").get(pk=usuario.pk)
+    return {
+        "gerado_em": _quando(timezone.now()),
+        "base_legal": "LGPD (Lei 13.709/2018), art. 18, incisos II (acesso) e V (portabilidade)",
+        "cadastro": {
+            "matricula": usuario.matricula,
+            "nome": usuario.nome,
+            "email": usuario.email,
+            "cargo": usuario.cargo,
+            "departamento": usuario.departamento.nome if usuario.departamento else None,
+            "perfil": usuario.get_grupo_display(),
+            "data_cadastro": _quando(usuario.data_cadastro),
+            "ultimo_acesso": _quando(usuario.last_login),
+        },
+        "aceites_politica_privacidade": [
+            {"versao": a.termo.versao, "data_hora": _quando(a.data_hora), "ip": a.ip}
+            for a in AceiteTermo.objects.filter(usuario=usuario).select_related("termo")
+            .order_by("data_hora")
+        ],
+        "presencas": [
+            {"curso": p.curso.nome, "primeiro_acesso": _quando(p.data_hora_acesso)}
+            for p in Presenca.objects.filter(usuario=usuario).select_related("curso")
+            .order_by("data_hora_acesso")
+        ],
+        "progresso_aulas": [
+            {"curso": p.aula.curso.nome, "aula": p.aula.titulo, "slides_vistos": len(p.slides_vistos),
+             "concluida": p.concluida, "data_conclusao": _quando(p.data_conclusao)}
+            for p in ProgressoAula.objects.filter(usuario=usuario).select_related("aula__curso")
+            .order_by("aula__curso__nome", "aula__ordem")
+        ],
+        "avaliacoes_reacao": [
+            {"curso": a.curso.nome, "nota_didatica": a.nota_didatica,
+             "nota_entendimento": a.nota_entendimento, "comentario": a.comentario,
+             "data_resposta": _quando(a.data_resposta), "arquivada": a.arquivada}
+            for a in AvaliacaoReacao.objects.filter(usuario=usuario).select_related("curso")
+            .order_by("data_resposta")
+        ],
+        "provas": [
+            {"curso": r.prova.curso.nome, "tentativa": r.numero_tentativa,
+             "nota": str(r.nota_obtida), "data_realizacao": _quando(r.data_realizacao)}
+            for r in RespostaProva.objects.filter(usuario=usuario).select_related("prova__curso")
+            .order_by("data_realizacao")
+        ],
+        "certificados": [
+            {"curso": c.curso.nome, "nota": str(c.nota_prova), "versao_curso": c.versao_curso,
+             "emissao": _quando(c.data_emissao), "validade": _quando(c.data_validade),
+             "situacao": c.situacao}
+            for c in Certificado.objects.filter(usuario=usuario).select_related("curso")
+            .order_by("data_emissao")
+        ],
     }

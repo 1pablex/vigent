@@ -77,8 +77,9 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         COLABORADOR = "COLABORADOR", "Colaborador"
         RH = "RH", "RH"
 
-    # Matrícula original do colaborador na empresa, informada pelo RH no cadastro. Única
-    # (inclusive entre desligados, que a mantêm) e imutável depois de gravada.
+    # Matrícula original do colaborador na empresa, informada pelo RH no cadastro. Única e
+    # imutável depois de gravada. No desligamento vira o pseudônimo (DESL-...), e a original
+    # fica só no cofre de reidentificação.
     matricula = models.CharField(max_length=20, unique=True, validators=[validar_formato_matricula])
     nome = models.CharField(max_length=120)
     email = models.EmailField(unique=True)
@@ -130,6 +131,8 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         por contas.services.corrigir_matricula, com auditoria, e não passa por aqui.
         """
         if update_fields is not None and "matricula" not in update_fields:
+            return
+        if self.pseudonimizado:   # a matrícula já é o pseudônimo, gravado pelo desligamento
             return
         self.matricula = normalizar_matricula(self.matricula)
         if not matricula_no_formato(self.matricula):
@@ -241,7 +244,7 @@ class Reidentificacao(models.Model):
 
     usuario = models.OneToOneField(Usuario, on_delete=models.CASCADE, related_name="reidentificacao")
     matricula = models.CharField(max_length=20)
-    pseudonimo = models.CharField(max_length=25)   # colab + matrícula de até 20
+    pseudonimo = models.CharField(max_length=25)   # DESL- + 8 caracteres aleatórios
     nome_original = models.CharField(max_length=120)
     email_original = models.EmailField()
     cargo_original = models.CharField(max_length=80, blank=True)
