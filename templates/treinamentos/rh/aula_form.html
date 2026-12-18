@@ -36,7 +36,7 @@
       {% for s in slides %}
       <tr>
         <td class="mono">{{ s.ordem }}</td>
-        <td>{% if s.imagem %}<img src="{{ s.imagem.url }}" alt="" class="slide-thumb">{% else %}<span class="sub">Sem imagem</span>{% endif %}</td>
+        <td>{% if s.imagem %}<img src="{% url 'treinamentos:slide_imagem' s.id %}" alt="" class="slide-thumb">{% else %}<span class="sub">Sem imagem</span>{% endif %}</td>
         <td>{{ s.titulo }}</td>
         <td class="col-acao">
           <div class="acoes" style="justify-content:center">

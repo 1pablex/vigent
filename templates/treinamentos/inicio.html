@@ -26,7 +26,7 @@
     <div class="training-card">
       <div class="training-left">
         <div class="training-media{% if item.curso.imagem_capa %} com-capa{% endif %}">
-        {% if item.curso.imagem_capa %}<img src="{{ item.curso.imagem_capa.url }}" alt="" class="training-capa">{% endif %}
+        {% if item.curso.imagem_capa %}<img src="{% url 'treinamentos:capa' item.curso.id %}" alt="" class="training-capa">{% endif %}
         {% if item.situacao == "VENCIDO" %}
           <div class="icon red">✕</div>
         {% elif item.situacao == "VENCENDO" %}

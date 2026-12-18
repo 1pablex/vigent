@@ -18,7 +18,7 @@
     </div>
     {% include "treinamentos/rh/_campo.html" with campo=form.corpo %}
     {% if slide.imagem %}
-      <img src="{{ slide.imagem.url }}" alt="" style="max-width:220px;border-radius:8px;border:1px solid var(--line);margin-bottom:8px">
+      <img src="{% url 'treinamentos:slide_imagem' slide.id %}" alt="" style="max-width:220px;border-radius:8px;border:1px solid var(--line);margin-bottom:8px">
     {% endif %}
     {% include "treinamentos/rh/_campo.html" with campo=form.imagem %}
 

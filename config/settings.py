@@ -255,6 +255,9 @@ VIGENT = {
         # "Ver completo" da auditoria e exportação dos dados do titular (LGPD)
         "revelar_auditoria": {"por_ip": 60, "por_identificador": 30, "janela_min": 10},
         "exportar_dados": {"por_ip": 10, "por_identificador": 5, "janela_min": 60},
+        # imagens dos cursos (GET): folgado porque a lista carrega várias capas de uma vez
+        # e o navegador guarda cada imagem por 1 hora
+        "midia": {"por_ip": 600, "por_identificador": 300, "janela_min": 10},
     },
     "META_CONFORMIDADE": 90,   # RN-38 - meta interna do índice de conformidade (%)
     # RN-13, RN-39, RF-13 - a partir de quantos dias para o vencimento o certificado fica
@@ -281,9 +284,11 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # Imagens dos cursos: no Cloudinary quando CLOUDINARY_URL existir (produção), porque o disco
 # do Render é apagado a cada nova publicação; senão, na pasta media/ (desenvolvimento e testes).
+# Nos dois casos o arquivo não é servido direto: só pelas rotas autenticadas dos treinamentos.
+# No Cloudinary o tipo de entrega é "authenticated" (privado), ver treinamentos/armazenamento.py.
 STORAGES = {
     "default": {
-        "BACKEND": ("cloudinary_storage.storage.MediaCloudinaryStorage" if os.getenv("CLOUDINARY_URL")
+        "BACKEND": ("treinamentos.armazenamento.MidiaPrivadaCloudinary" if os.getenv("CLOUDINARY_URL")
                     else "django.core.files.storage.FileSystemStorage"),
     },
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},

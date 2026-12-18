@@ -26,7 +26,7 @@
       <tr>
         <td>
           <div style="display:flex;align-items:center;gap:10px">
-            {% if c.imagem_capa %}<img class="capa-mini" src="{{ c.imagem_capa.url }}" alt="">{% endif %}
+            {% if c.imagem_capa %}<img class="capa-mini" src="{% url 'treinamentos:capa' c.id %}" alt="">{% endif %}
             <div><b>{{ c.nome }}</b><div class="sub">{{ c.carga_horaria }} · validade de {{ c.validade_meses }} meses</div></div>
           </div>
         </td>

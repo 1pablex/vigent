@@ -81,6 +81,22 @@ def aula_liberada(usuario, aula):
     return anterior is None or aula_concluida(usuario, anterior)
 
 
+def pode_ver_capa(usuario, curso):
+    """Capa do curso: o RH vê todas; o colaborador ativo só a dos cursos publicados do
+    próprio departamento (RN-02). Rascunho só aparece para o RH."""
+    if usuario.e_rh:
+        return True
+    return (usuario.is_active and curso.publicado
+            and cursos_do_usuario(usuario).filter(pk=curso.pk).exists())
+
+
+def pode_ver_slide(usuario, slide):
+    """Imagem do slide: além da capa, a aula precisa estar liberada (RN-06)."""
+    if usuario.e_rh:
+        return True
+    return pode_ver_capa(usuario, slide.aula.curso) and aula_liberada(usuario, slide.aula)
+
+
 def aula_aberta(usuario, aulas, aula_pedida=None):
     """RN-06 - abre a primeira aula não concluída. Outra aula só abre se estiver liberada
     (a anterior concluída). `aula_pedida` é o id pedido na tela, em texto."""

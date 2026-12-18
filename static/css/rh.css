@@ -308,6 +308,8 @@ form.inline{ display:inline; }
 .alt-certa{ color:var(--teal); font-weight:600; }
 .acoes{ display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; }
 .capa-mini{ width:56px; height:36px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+.capa-atual{ max-width:220px; border-radius:8px; border:1px solid var(--line); margin-bottom:8px; display:block; }
+.remover-imagem{ display:inline-flex; align-items:center; gap:7px; font-size:12.5px; margin-bottom:6px; }
 @media (max-width:640px){ .slide-grid{ grid-template-columns:1fr; } }
 .link-nome{ color:inherit; font-weight:600; text-decoration:none; }
 .link-nome:hover, .link-nome:focus-visible{ color:var(--teal); text-decoration:underline; }

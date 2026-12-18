@@ -18,6 +18,8 @@ FORMATOS_PERMITIDOS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 TAMANHO_MAXIMO_MB = 5
 PIXELS_MAXIMOS = 25_000_000   # ~ 5000 x 5000; barra "bombas de descompressão"
 
+TIPOS_DE_CONTEUDO = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
 TAGS_PERMITIDAS = {"p", "br", "ul", "ol", "li", "strong", "em", "b", "i"}
 
 
@@ -60,6 +62,16 @@ def regravar_imagem(arquivo):
     opcoes = {"quality": 90} if formato in ("JPEG", "WEBP") else {}
     imagem.save(saida, format=formato, **opcoes)   # sem exif=, os metadados ficam para trás
     return ContentFile(saida.getvalue(), name=f"{uuid.uuid4().hex}.{FORMATOS_PERMITIDOS[formato]}")
+
+
+def tipo_da_imagem(conteudo):
+    """Content-Type real de uma imagem salva, lido dos bytes (no Cloudinary o nome não tem
+    extensão). Devolve None se não for JPG, PNG ou WEBP: a rota não serve outra coisa."""
+    try:
+        with Image.open(BytesIO(conteudo)) as imagem:   # lê só o cabeçalho
+            return TIPOS_DE_CONTEUDO.get(imagem.format)
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
 
 
 def sanitizar_html(texto):

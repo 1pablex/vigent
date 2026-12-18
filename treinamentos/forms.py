@@ -7,6 +7,12 @@ from contas.models import Departamento
 from treinamentos.models import Aula, Curso, CursoDepartamento, SlideAula
 
 
+class ImagemProtegidaInput(forms.ClearableFileInput):
+    """Upload de imagem sem o link "Atualmente: <arquivo>" do Django: a URL do arquivo não
+    aparece no HTML. A imagem atual é mostrada pela rota protegida no template."""
+    template_name = "treinamentos/widgets/imagem_protegida.html"
+
+
 def _estilizar(form):
     """Aplica as classes do painel do RH aos widgets de texto e número."""
     for campo in form.fields.values():
@@ -39,6 +45,7 @@ class CursoForm(forms.ModelForm):
             "nota_minima": forms.NumberInput(attrs={"step": "0.5", "min": "0", "max": "10"}),
             "validade_meses": forms.NumberInput(attrs={"min": "1"}),
             "max_tentativas": forms.NumberInput(attrs={"min": "1"}),
+            "imagem_capa": ImagemProtegidaInput,
         }
 
     def __init__(self, *args, **kwargs):
@@ -112,7 +119,7 @@ class SlideForm(forms.ModelForm):
         fields = ["ordem", "titulo", "corpo", "imagem"]
         labels = {"ordem": "Ordem", "titulo": "Título do slide",
                   "corpo": "Texto", "imagem": "Imagem (opcional)"}
-        widgets = {"corpo": forms.Textarea(attrs={"rows": 6})}
+        widgets = {"corpo": forms.Textarea(attrs={"rows": 6}), "imagem": ImagemProtegidaInput}
 
     def __init__(self, *args, aula, **kwargs):
         super().__init__(*args, **kwargs)

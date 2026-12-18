@@ -38,6 +38,9 @@
       <div class="help">{{ form.departamentos.help_text }}</div>
       {{ form.departamentos.errors }}
     </div>
+    {% if curso.imagem_capa %}
+      <img src="{% url 'treinamentos:capa' curso.id %}" alt="" class="capa-atual">
+    {% endif %}
     {% include "treinamentos/rh/_campo.html" with campo=form.imagem_capa %}
     <div class="acoes">
       <a class="btn btn-ghost" href="{% url 'cursos_rh:lista' %}">Cancelar</a>
