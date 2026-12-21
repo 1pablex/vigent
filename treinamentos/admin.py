@@ -1,11 +1,14 @@
 from django.contrib import admin
+from django.db import models
 
+from .forms import ImagemProtegidaInput
 from .models import Aula, Curso, CursoDepartamento, Presenca, ProgressoAula, SlideAula
 
 
 class SlideInline(admin.TabularInline):
     model = SlideAula
     extra = 1
+    formfield_overrides = {models.ImageField: {"widget": ImagemProtegidaInput}}
     fields = ["ordem", "titulo", "corpo", "imagem"]
 
 
@@ -28,6 +31,7 @@ class CursoAdmin(admin.ModelAdmin):
     list_filter = ["categoria"]
     search_fields = ["nome"]
     inlines = [AulaInline, CursoDepInline]
+    formfield_overrides = {models.ImageField: {"widget": ImagemProtegidaInput}}
 
     @admin.display(boolean=True, description="Publicado")
     def publicado(self, obj):

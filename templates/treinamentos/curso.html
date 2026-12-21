@@ -70,7 +70,7 @@
     <div class="slide-eyebrow mono">AULA {{ aula.ordem }} · SLIDE {{ posicao }}</div>
     {% if slide %}
       {% if slide.imagem %}
-        <img src="{{ slide.imagem.url }}" alt="{{ slide.titulo }}" class="slide-image">
+        <img src="{% url 'treinamentos:slide_imagem' slide.id %}" alt="{{ slide.titulo }}" class="slide-image">
         {% if slide.corpo %}<div class="slide-corpo">{{ slide.corpo|html_seguro }}</div>{% endif %}
       {% else %}
         <h2>{{ slide.titulo }}</h2>

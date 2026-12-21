@@ -47,6 +47,7 @@ PROTEGIDAS = {
     "contas:totp_ativar": 0, "contas:totp_desativar": 0, "contas:resetar_autenticador": 1,
     "contas:confirmar_email": 0, "contas:cancelar_troca_email": 1, "contas:exportar_dados": 0,
     "treinamentos:inicio": 0, "treinamentos:abrir": 1, "treinamentos:curso": 1,
+    "treinamentos:capa": 1, "treinamentos:slide_imagem": 1,
     "avaliacoes:reacao": 1, "avaliacoes:prova": 1,
     "certificacao:meus": 0, "certificacao:ver": 1,
     "cursos_rh:lista": 0, "cursos_rh:novo": 0, "cursos_rh:editar": 1,
@@ -152,6 +153,7 @@ class CenarioSeguranca(TestCase):
             "core:rh_auditoria_revelar": ["log", self.log_do_outro.id],
             "core:rh_reciclagem": [self.outro.id, self.curso.id],
             "treinamentos:abrir": [self.curso.id], "treinamentos:curso": [self.curso.id],
+            "treinamentos:capa": [self.curso.id], "treinamentos:slide_imagem": [self.slide.id],
             "avaliacoes:reacao": [self.curso.id], "avaliacoes:prova": [self.curso.id],
             "certificacao:ver": [self.certificado_outro.id],
             "cursos_rh:editar": [self.curso.id], "cursos_rh:aula_nova": [self.curso.id],
@@ -300,6 +302,20 @@ class AcessoAObjetosDeTerceirosTest(CenarioSeguranca):
                 resposta = self.client.post(reverse(rota, args=[restrito.id]))
                 self.assertRedirects(resposta, reverse("treinamentos:inicio"))
         self.assertFalse(Presenca.objects.filter(usuario=self.colaborador).exists())
+
+    def test_colaborador_nao_ve_imagens_de_curso_de_outro_departamento(self):
+        # Imagens dos cursos (Fase 9): fora do departamento a resposta é 404, sem revelar
+        # se o curso ou a imagem existem.
+        financeiro = Departamento.objects.create(nome="Financeiro")
+        restrito = Curso.objects.create(nome="Fechamento contábil")
+        CursoDepartamento.objects.create(curso=restrito, departamento=financeiro)
+        aula = Aula.objects.create(curso=restrito, ordem=1, titulo="Balancete")
+        slide = SlideAula.objects.create(aula=aula, ordem=0, titulo="Contas")
+        self.client.force_login(self.colaborador)
+        for url in (reverse("treinamentos:capa", args=[restrito.id]),
+                    reverse("treinamentos:slide_imagem", args=[slide.id])):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_rh_nao_mistura_aula_e_questao_de_outro_curso(self):
         # Ids válidos, mas de cursos diferentes na mesma URL: precisa dar 404 e não apagar.

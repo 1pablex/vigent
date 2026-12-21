@@ -16,7 +16,7 @@ CSP = "; ".join([
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: https://res.cloudinary.com",   # imagens dos cursos em produção
+    "img-src 'self' data:",                               # imagens dos cursos vêm do Vigent
     "connect-src 'self'",                                 # fetch do dashboard para a API
     "object-src 'none'",
     "base-uri 'self'",
