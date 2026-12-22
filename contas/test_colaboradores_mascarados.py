@@ -79,6 +79,15 @@ class ListaMascaradaTest(CenarioColaboradores):
         self.assertContains(resposta, self.url)
         self.assertContains(resposta, "data-revelar", count=2)
 
+    def test_ver_completo_e_o_botao_do_olho(self):
+        self.client.force_login(self.rh)
+        resposta = self.client.get(self.lista)
+
+        self.assertContains(resposta, 'aria-label="Ver completo"', count=2)
+        self.assertContains(resposta, 'data-olho="aberto"', count=2)
+        self.assertContains(resposta, 'data-olho="fechado" hidden', count=2)
+        self.assertNotContains(resposta, ">Ver completo</button>")
+
     def test_aviso_do_remover_fala_do_pseudonimo(self):
         self.client.force_login(self.rh)
         resposta = self.client.get(self.lista)
