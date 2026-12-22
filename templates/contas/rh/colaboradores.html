@@ -51,7 +51,7 @@
             <div class="acoes" style="justify-content:flex-start">
               <form method="post" action="{% url 'core:rh_colaborador_revelar' c.pk %}" data-revelar>
                 {% csrf_token %}
-                <button type="submit" class="btn btn-ghost btn-sm">Ver completo</button>
+                {% include "core/botao_revelar.html" %}
               </form>
               <a class="btn btn-ghost btn-sm" href="{% url 'contas:editar' c.pk %}">Editar</a>
               {% if c.senha_provisoria_expirada %}

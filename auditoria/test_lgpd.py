@@ -230,6 +230,7 @@ class TelaDeAuditoriaMascaradaTest(CenarioLgpd):
         resposta = self.client.get(reverse("core:rh_auditoria"))
         self.assertContains(resposta, reverse("core:rh_auditoria_revelar", args=["log", self.log.pk]))
         self.assertContains(resposta, "data-revelar", count=3)
+        self.assertContains(resposta, 'aria-label="Ver completo"', count=3)   # botão do olho
 
 
 class RevelarRegistroTest(CenarioLgpd):

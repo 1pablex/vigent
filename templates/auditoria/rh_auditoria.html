@@ -57,7 +57,7 @@
           <td class="mono">{{ log.usuario.matricula|default:"sistema" }}</td>
           <td data-campo="detalhe">{{ log.detalhe_mascarado }}</td>
           <td class="mono" data-campo="ip">{{ log.ip_mascarado }}</td>
-          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'log' log.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'log' log.pk %}" data-revelar>{% csrf_token %}{% include "core/botao_revelar.html" %}</form></td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="empty">Nenhum evento registrado.</td></tr>
@@ -147,7 +147,7 @@
             {% else %}<span class="lvl lvl-ERRO">Falhou</span>{% endif %}
           </td>
           <td data-campo="erro">{{ email.erro_mascarado }}</td>
-          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'email' email.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'email' email.pk %}" data-revelar>{% csrf_token %}{% include "core/botao_revelar.html" %}</form></td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="empty">Nenhuma mensagem enviada.</td></tr>
@@ -191,7 +191,7 @@
             {% elif acesso.resultado == "Bloqueado temporariamente" %}<span class="lvl lvl-ERRO">{{ acesso.resultado }}</span>
             {% else %}<span class="lvl lvl-WARN">{{ acesso.resultado }}</span>{% endif %}
           </td>
-          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'acesso' acesso.pk %}" data-revelar>{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">Ver completo</button></form></td>
+          <td><form method="post" action="{% url 'core:rh_auditoria_revelar' 'acesso' acesso.pk %}" data-revelar>{% csrf_token %}{% include "core/botao_revelar.html" %}</form></td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="empty">Nenhum acesso registrado.</td></tr>

@@ -5,8 +5,10 @@
 //   data-envio-automatico   <select> que envia o formulário ao trocar a opção (filtros)
 //   data-confirmar="texto"  <form> ou botão que pede confirmação antes de enviar
 //   data-imprimir           botão que abre a impressão da página (certificado)
-//   data-revelar            <form> do "Ver completo" (auditoria e colaboradores): busca o registro inteiro
-//                           (POST com CSRF) e troca o texto mascarado da linha pelo completo
+//   data-revelar            <form> do olho "Ver completo" (auditoria e colaboradores): o 1º clique
+//                           busca o registro inteiro (POST com CSRF, fica na auditoria) e troca o
+//                           texto mascarado da linha pelo completo; os seguintes alternam entre
+//                           mascarado e completo sem nova requisição
 (function () {
   "use strict";
 
@@ -39,9 +41,34 @@
 
   // textContent (nunca innerHTML): o valor revelado é exibido como texto, sem virar HTML.
   document.querySelectorAll("form[data-revelar]").forEach(function (formulario) {
+    const botao = formulario.querySelector("button");
+    const linha = formulario.closest("tr");
+    let textos = null;   // por campo: {mascarado, completo}; preenchido no 1º clique
+    let revelado = false;
+
+    function mostrar(completo) {
+      Object.keys(textos).forEach(function (campo) {
+        const celula = linha.querySelector('[data-campo="' + campo + '"]');
+        if (celula) {
+          celula.textContent = completo ? textos[campo].completo : textos[campo].mascarado;
+        }
+      });
+      revelado = completo;
+      const rotulo = completo ? "Ocultar" : "Ver completo";
+      botao.setAttribute("aria-label", rotulo);
+      botao.title = rotulo;
+      botao.setAttribute("aria-pressed", completo ? "true" : "false");
+      botao.querySelectorAll("[data-olho]").forEach(function (icone) {
+        icone.toggleAttribute("hidden", (icone.dataset.olho === "fechado") !== completo);
+      });
+    }
+
     formulario.addEventListener("submit", function (evento) {
       evento.preventDefault();
-      const botao = formulario.querySelector("button");
+      if (textos) {   // já buscado: só alterna, sem nova requisição nem novo log
+        mostrar(!revelado);
+        return;
+      }
       botao.disabled = true;
       fetch(formulario.action, {
         method: "POST",
@@ -56,18 +83,21 @@
           return resposta.json();
         })
         .then(function (dados) {
-          const linha = formulario.closest("tr");
+          textos = {};
           Object.keys(dados.campos).forEach(function (campo) {
             const celula = linha.querySelector('[data-campo="' + campo + '"]');
-            if (celula) {
-              celula.textContent = dados.campos[campo];
-            }
+            textos[campo] = {
+              mascarado: celula ? celula.textContent : "",
+              completo: dados.campos[campo]
+            };
           });
-          botao.textContent = "Revelado";
+          botao.disabled = false;
+          mostrar(true);
         })
         .catch(function () {
           botao.disabled = false;
-          botao.textContent = "Tente de novo";
+          botao.setAttribute("aria-label", "Tente de novo");
+          botao.title = "Tente de novo";
         });
     });
   });
