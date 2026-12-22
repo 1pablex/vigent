@@ -1,0 +1,110 @@
+1. Quem somos e a quem esta política se aplica
+
+O Vigent é o sistema utilizado pela NORTEX LTDA para gerenciar os treinamentos obrigatórios de seus colaboradores. Esta política explica quais dados pessoais o sistema trata, para que os utiliza, com quem os compartilha, por quanto tempo os mantém, como os protege e quais são os seus direitos.
+
+A NORTEX LTDA é a controladora desses dados, ou seja, é quem decide por que e como eles são tratados. Esta política se aplica a todos os colaboradores com conta ativa no sistema e aos registros de colaboradores já desligados, enquanto eles precisarem ser mantidos.
+
+2. Que dados tratamos
+
+Tratamos apenas os dados necessários para que o sistema funcione:
+
+- Identificação: nome, matrícula, e-mail corporativo, cargo e departamento
+- Treinamento: cursos atribuídos, presença, progresso nas aulas, avaliações de reação, tentativas e notas de prova e certificados
+- Acesso e segurança: data e hora de acesso, endereço IP, aceites desta política e registros da trilha de auditoria
+- Autenticação: senha (guardada apenas de forma cifrada) e, se você ativar o aplicativo autenticador, a chave desse aplicativo (também cifrada)
+
+Não coletamos CPF, RG, endereço residencial, data de nascimento, telefone pessoal, fotografia, dados de saúde, dados financeiros, biometria, voz ou imagem.
+
+3. Por que tratamos esses dados
+
+Cada dado é utilizado para uma finalidade específica, amparada em uma base legal prevista na Lei nº 13.709/2018 (LGPD).
+
+| Para que usamos | Base legal
+| Identificar você e definir quais treinamentos obrigatórios se aplicam ao seu cargo e à sua área | Cumprimento de obrigação legal do empregador (art. 7º, II)
+| Registrar sua participação, seu desempenho e sua certificação, de modo a comprovar o treinamento perante fiscalização | Cumprimento de obrigação legal (art. 7º, II) e exercício regular de direitos (art. 7º, VI)
+| Avisar você por e-mail quando um certificado estiver próximo do vencimento | Cumprimento de obrigação legal (art. 7º, II)
+| Avaliar a qualidade dos treinamentos oferecidos, a partir das notas e comentários | Legítimo interesse (art. 7º, IX)
+| Proteger o sistema contra acessos indevidos, confirmar sua identidade no login e manter trilha de auditoria | Legítimo interesse (art. 7º, IX)
+
+Por que não pedimos o seu consentimento? O treinamento obrigatório decorre de exigência legal aplicável ao empregador e não depende de autorização sua para existir. Além disso, em uma relação de trabalho, um consentimento pedido pelo empregador dificilmente seria livre, como a lei exige. Por isso, utilizamos as bases legais acima, e não o consentimento. Isso não reduz os seus direitos, descritos no item 8.
+
+4. Com quem compartilhamos
+
+Não vendemos, alugamos nem cedemos seus dados. Não há publicidade, criação de perfis de consumo ou compartilhamento com terceiros para finalidades próprias deles. Os dados são acessíveis a:
+
+- Você, quanto aos seus próprios dados, cursos, notas e certificados
+- A equipe de RH, para gerir os treinamentos e acompanhar a conformidade da organização
+- Autoridades públicas, quando houver requisição legal ou fiscalização
+
+Os dados são armazenados em servidores localizados nos Estados Unidos. Essa transferência internacional ocorre com base em cláusulas contratuais firmadas com os prestadores, que impõem obrigações de proteção equivalentes às da legislação brasileira.
+
+5. Cookies
+
+O Vigent utiliza apenas cookies estritamente necessários ao funcionamento, destinados a manter você autenticado durante a sessão e a proteger os formulários contra requisições fraudulentas. Não utilizamos cookies de publicidade, de análise de comportamento ou de terceiros, e por isso não exibimos banner de escolha de cookies.
+
+6. Por quanto tempo guardamos
+
+| Dados | Prazo
+| Cadastro e histórico de treinamento | Enquanto durar o seu vínculo com a organização
+| Dados de identificação após o desligamento | Substituídos por um código no cadastro e na trilha de auditoria; os originais ficam em área restrita por 90 dias e depois são excluídos
+| Certificados | Mantidos por 5 anos após o desligamento, para comprovação em fiscalização ou processo
+| Registros de acesso e trilha de auditoria | Mantidos para segurança e comprovação; após o desligamento, sem os seus dados de identificação
+| Códigos de verificação | Até a utilização ou a expiração
+
+Quando você é desligado da organização, sua matrícula, seu nome, seu e-mail e seu cargo deixam de aparecer no sistema e são substituídos por um código aleatório, que não é derivado de nenhum dado seu. A substituição vale para o cadastro e também para a trilha de auditoria: registros do sistema, e-mails enviados e registros de acesso. O histórico de treinamento permanece, sem identificação direta, porque a organização precisa comprovar que a capacitação foi realizada. Durante os 90 dias em que os dados originais ficam na área restrita, a recomposição da identidade só é possível para a equipe autorizada e apenas em caso de fiscalização ou processo. Depois desse prazo, ela deixa de ser possível.
+
+7. Trilha de auditoria e mascaramento
+
+O sistema registra eventos relevantes, como logins, alterações de cadastro, e-mails enviados e tentativas de acesso, para proteger as contas e comprovar o que foi feito e por quem.
+
+Na tela de auditoria do RH, nomes, e-mails e endereços IP aparecem mascarados (por exemplo, "Lu*** An*****" e "192.168.***.***"). Quando um registro completo precisa ser consultado, a pessoa do RH usa a opção "Ver completo", e cada consulta desse tipo fica registrada na própria trilha, com quem consultou e quando. Os dados originais de colaboradores desligados não são revelados por essa opção.
+
+8. Seus direitos
+
+A LGPD garante a você o direito de saber se tratamos seus dados, acessá-los, corrigi-los, solicitar a eliminação dos que forem desnecessários, opor-se a determinados tratamentos, solicitar a portabilidade e pedir informações sobre compartilhamentos.
+
+No Vigent, você consulta a qualquer momento, na própria interface, seus dados cadastrais, seus cursos atribuídos, suas notas e seus certificados.
+
+Exportação dos seus dados: em "Meus dados", a opção "Exportar meus dados" gera na hora um arquivo JSON com o seu cadastro, os aceites desta política, presenças e progresso nas aulas, avaliações de reação, tentativas e notas de prova e certificados. O arquivo é gerado apenas para você, a partir da sua própria sessão, e cada exportação fica registrada na trilha de auditoria. Senhas, códigos de verificação e a chave do aplicativo autenticador nunca fazem parte da exportação.
+
+Correção do e-mail: se o seu e-mail corporativo mudar, a alteração só passa a valer depois que você confirmar, com um código enviado para o novo endereço. Assim, ninguém troca o seu e-mail sem que você tenha acesso a ele. A única exceção é antes do primeiro acesso: se o e-mail foi cadastrado errado, o RH o corrige diretamente e as credenciais de acesso são reenviadas para o endereço corrigido.
+
+Para os demais pedidos, entre em contato pelo canal indicado no item 12. Responderemos no prazo legal.
+
+Limite à exclusão: os registros de treinamento obrigatório e os certificados não podem ser apagados a pedido, porque a organização tem o dever legal de comprovar a capacitação. A LGPD prevê essa exceção no art. 16, I. Os demais dados são eliminados conforme os prazos do item 6.
+
+9. Decisões automatizadas
+
+O sistema corrige sua prova automaticamente, compara a nota com o mínimo exigido pelo curso e, a partir desse resultado, emite ou não o certificado e classifica sua situação como conforme ou pendente. Essa decisão é tomada sem intervenção humana.
+
+Você pode solicitar a revisão dessa decisão pelo canal do item 12. Todas as suas tentativas ficam registradas, o que permite conferir a correção questão a questão.
+
+10. Como confirmamos que é você
+
+Além da senha, o login exige um segundo fator. Você escolhe um dos dois meios:
+
+- Código por e-mail: um código de 6 dígitos, válido por poucos minutos, enviado ao seu e-mail corporativo a cada login
+- Aplicativo autenticador: um código de 6 dígitos gerado no seu celular por um aplicativo como Google Authenticator ou Microsoft Authenticator
+
+Se você ativar o aplicativo, a chave dele é guardada cifrada e nunca é exibida de novo depois da ativação. Em caso de perda do celular, a equipe de RH pode desativar o aplicativo da sua conta para que você o configure novamente. Os códigos de verificação por e-mail são guardados apenas de forma irreversível, nunca em texto legível.
+
+11. Como protegemos seus dados
+
+Adotamos medidas técnicas e administrativas para proteger seus dados, entre elas:
+
+- Senhas armazenadas de forma cifrada, nunca em texto legível
+- Acesso ao sistema somente por conexão segura (HTTPS)
+- Segundo fator de autenticação em todo login, conforme o item 10
+- Controle de permissões por perfil, verificado a cada operação no servidor
+- Limite de tentativas e de requisições, com bloqueio temporário após excessos
+- Imagens dos cursos acessíveis somente a usuários autenticados e autorizados
+- Mascaramento de dados pessoais na tela de auditoria e substituição dos dados de identificação no desligamento, conforme os itens 6 e 7
+- Registro de eventos relevantes em trilha de auditoria que não pode ser alterada pelos usuários do sistema
+
+12. Contato
+
+Para exercer seus direitos ou esclarecer dúvidas sobre esta política, entre em contato com o departamento de Recursos Humanos pelo e-mail rh@nortex.com.br.
+
+13. Alterações desta política
+
+A versão em vigor e a data de publicação aparecem no início desta página. Caso haja alteração relevante, publicaremos uma nova versão no sistema; no seu próximo acesso, você verá o aviso de atualização com o resumo das mudanças e precisará ler e aceitar o novo texto para continuar usando o Vigent. As versões anteriores ficam disponíveis mediante solicitação.

@@ -9,7 +9,7 @@ O Vigent gerencia o ciclo de vida de treinamentos obrigatórios: vinculação au
 ## Status atual
 
 **Fluxo de treinamento**, completo de ponta a ponta:
-- Login com autenticação em duas etapas (segundo fator por e-mail); no primeiro acesso com senha provisória, o 2FA é dispensado (o código chegaria pelo mesmo e-mail que já entregou a credencial) e o colaborador vai direto para a troca obrigatória de senha
+- Login com autenticação em duas etapas: cada pessoa escolhe um meio, código por e-mail ou aplicativo autenticador (TOTP), e o RH reseta o aplicativo de quem perder o celular; no primeiro acesso com senha provisória, o 2FA é dispensado (o código chegaria pelo mesmo e-mail que já entregou a credencial) e o colaborador vai direto para a troca obrigatória de senha
 - Aceite obrigatório do termo de uso após a primeira troca de senha, com política de privacidade acessível a partir da tela de login. O termo é versionado (RN-33): cada versão fica registrada com o texto completo, e cada aceite guarda a versão, a data e o IP. Quando o RH publica uma versão nova, todos veem o aviso de atualização com o resumo das mudanças no próximo acesso e só voltam a usar o sistema depois de aceitar. Versão publicada não é editada nem apagada; "Meus dados" mostra a versão aceita. A versão 1.0 é o texto que estava no sistema; a 1.1 corrige o parágrafo final, que prometia aviso por e-mail antes de uma nova versão entrar em vigor (o aviso é feito no próximo acesso). O texto pode ser digitado em texto puro: linha em branco separa parágrafos, "1. Título" vira título de seção, "- " vira lista e linhas com "|" viram tabela (`contas/termos.py`); HTML simples também é aceito
 - Cursos vinculados ao colaborador pelo departamento: ao mudar de setor, ele passa a ver automaticamente os cursos do novo departamento, sem ação manual do RH
 - Conteúdo do curso, com trava de avanço sequencial pelos slides
@@ -17,14 +17,15 @@ O Vigent gerencia o ciclo de vida de treinamentos obrigatórios: vinculação au
 - Prova de conhecimento, com histórico de tentativas e reciclagem após reprovações repetidas
 - Conclusão do curso registrada automaticamente na aprovação (nota mínima atingida), com emissão do certificado
 - Meus certificados: lista dos certificados emitidos, com situação (em dia, vencendo, vencido) e tela para visualizar e imprimir o certificado
-- Meus dados: consulta, somente leitura, de nome, matrícula, data de cadastro, cargo e setor
+- Meus dados: consulta de nome, matrícula, data de cadastro, cargo e setor, ativação do aplicativo autenticador, confirmação de troca de e-mail e **exportação dos próprios dados em JSON** (LGPD, art. 18): cadastro, aceites da política, presenças, progresso, avaliações de reação, provas e certificados
 
 **Painel do RH:**
-- Cadastro de colaborador, com matrícula automática e envio de credenciais por e-mail
+- Cadastro de colaborador, com a matrícula original informada pelo RH e envio de credenciais por e-mail (senha provisória com validade de 24 horas)
 - Listagem de colaboradores, com busca, filtro por departamento e paginação de 10 por página
 - Gestão de cursos: dados do curso, departamentos atendidos, aulas, slides e questões da prova. Slides e questões são cadastrados um por vez, cada um na sua tela, a partir de uma lista compacta
-- Remoção de colaborador: desliga a conta e pseudonimiza nome e e-mail (`colab<matrícula>`); os dados originais ficam num cofre de reidentificação por 90 dias e depois são excluídos. Certificados e histórico de treinamento são mantidos
-- Registros e auditoria: logs do sistema, execuções de rotina, e-mails enviados e histórico de acesso, todos com paginação e filtro
+- Remoção de colaborador: desliga a conta e substitui matrícula, nome, e-mail e cargo por um pseudônimo aleatório (`DESL-` + 8 caracteres), no cadastro e na trilha de auditoria (logs, e-mails enviados e registros de acesso), na mesma transação. Os dados originais ficam num cofre de reidentificação por 90 dias e depois são excluídos; nesse período a matrícula antiga não pode ser reutilizada (recontratado recebe matrícula nova). Certificados e histórico de treinamento são mantidos
+- Troca de e-mail com confirmação: o novo endereço só vale depois do código enviado para ele; antes do primeiro acesso, o RH corrige o e-mail na hora e as credenciais são reenviadas para o endereço corrigido
+- Registros e auditoria: logs do sistema, execuções de rotina, e-mails enviados e histórico de acesso, todos com paginação e filtro. Nome, e-mail e IP aparecem mascarados (inclusive dentro do detalhe); "Ver completo" mostra o registro inteiro, tem rate limit e fica registrado na própria auditoria
 - Termo de uso (RN-33): histórico de versões com quem publicou e quantos aceitaram, adesão à versão vigente ("52 de 74 contas ativas já aceitaram") e lançamento de nova versão a partir do texto vigente. O RH pré-visualiza o texto exatamente como o colaborador vai ver e só então publica, com confirmação. O número precisa ser maior que o da vigente, o texto não pode ser igual, quem publica já fica com o aceite registrado e a publicação vai para a auditoria. O Django Admin mostra as versões e os aceites só para consulta
 - Painel de conformidade: matriz colaborador × treinamento com busca e filtro por situação, indicadores agregados (em dia, vencendo, vencido, pendente), conformidade por departamento, qualidade percebida, rotinas de notificação de vencimento e de expurgo do cofre disparáveis manualmente e solicitação de reciclagem para treinamentos vencidos
 - **Dashboard de indicadores** (aba que substituiu "Atribuições"): índice de conformidade geral comparado com a meta de 90%, conformidade por departamento e por curso, vencimentos previstos em faixas de 0 a 30, 31 a 60 e 61 a 90 dias, qualidade percebida e avaliação de reação por curso (didática e entendimento, com todo o histórico). Os números vêm da API REST descrita abaixo
@@ -46,6 +47,8 @@ O Vigent gerencia o ciclo de vida de treinamentos obrigatórios: vinculação au
 - Permissions-Policy desliga câmera, microfone, geolocalização, pagamento e USB, que o Vigent não usa
 - Em produção (`HTTPS=True`): redirecionamento para HTTPS, cookies seguros e HSTS de 1 ano com `includeSubDomains` e `preload` (o preload só tem efeito com domínio próprio, porque a lista dos navegadores não aceita subdomínios de `onrender.com`)
 - `DEBUG` e `ALLOWED_HOSTS` controlados por variável de ambiente, nunca fixos no código
+- Rate limit por IP e por usuário nas rotas sensíveis (login, códigos, redefinição de senha, TOTP, "Ver completo", exportação de dados e imagens), com limites em `VIGENT["LIMITES_REQUISICAO"]` e contadores no cache compartilhado do banco (`createcachetable`)
+- Imagens dos cursos servidas só por rotas autenticadas (`/treinamentos/curso/<id>/capa/` e `/treinamentos/slide/<id>/imagem/`), com a mesma regra de acesso do curso e da aula; a URL do arquivo nunca vai para o HTML e, no Cloudinary, os arquivos são privados (tipo de entrega `authenticated`)
 - LGPD: pseudonimização no desligamento, expurgo dos dados originais após 90 dias (comando `expurgar_reidentificacoes`) e registros de remoção e expurgo na auditoria sem o nome real do colaborador. A execução diária do expurgo é monitorada pelo Healthchecks.io e por um alerta no painel do RH (ver [Implantação (Render)](#implantação-render))
 
 **Em produção:** https://vigent.onrender.com (Render, com banco no Supabase e imagens no Cloudinary). As rotinas `verificar_vencimentos` e `expurgar_reidentificacoes` rodam todo dia às 06:00 pelo Cron Job do Render e também pelo botão do painel de conformidade. Detalhes em [Implantação (Render)](#implantação-render).
@@ -96,16 +99,26 @@ Exemplo de resposta de `/api/v1/indicadores/conformidade/`:
 | `/conta/politica-privacidade/` | Política de privacidade | Público |
 | `/conta/definir-senha/`, `/conta/aceitar-termo/` | Primeiro acesso | Autenticado |
 | `/conta/meus-dados/` | Meus dados | Autenticado |
+| `/conta/meus-dados/exportar/` | Exportar meus dados em JSON (POST) | Autenticado, só os próprios dados |
+| `/conta/meus-dados/autenticador/ativar/`, `/conta/meus-dados/autenticador/desativar/` | Aplicativo autenticador (TOTP) | Autenticado |
+| `/conta/confirmar-email/` | Confirmar troca de e-mail | Autenticado, só a própria troca |
+| `/conta/senha-provisoria/reenviar/` | Reenvio da senha provisória expirada | Público, depois de acertar a senha expirada |
 | `/treinamentos/` | Meus treinamentos | Autenticado |
 | `/treinamentos/curso/<id>/abrir/`, `/treinamentos/curso/<id>/` | Percurso do curso | Colaborador do setor |
+| `/treinamentos/curso/<id>/capa/`, `/treinamentos/slide/<id>/imagem/` | Imagens dos cursos | RH, ou colaborador do setor com curso publicado (slide: aula liberada) |
 | `/avaliacoes/curso/<id>/reacao/`, `/avaliacoes/curso/<id>/prova/` | Reação e prova | Colaborador do setor |
 | `/certificados/meus/`, `/certificados/<id>/` | Certificados | Dono do certificado |
 | `/rh/dashboard/` | Dashboard de indicadores | RH |
 | `/rh/conformidade/` | Painel de conformidade | RH |
 | `/rh/reciclagem/<usuario>/<curso>/` | Solicitar reciclagem (POST) | RH |
 | `/rh/colaboradores/`, `/conta/colaboradores/novo/` | Colaboradores e cadastro | RH |
+| `/conta/colaboradores/<id>/editar/`, `/conta/colaboradores/<id>/corrigir-matricula/` | Edição e correção de matrícula | RH |
+| `/conta/colaboradores/<id>/resetar-autenticador/`, `/conta/colaboradores/<id>/cancelar-troca-email/` | Reset do aplicativo autenticador e cancelamento de troca de e-mail (POST) | RH |
+| `/rh/colaboradores/<id>/reenviar-senha/` | Reenvio da senha provisória (POST) | RH |
 | `/rh/colaboradores/<id>/remover/` | Desligamento (POST) | RH |
-| `/rh/auditoria/` | Registros e auditoria | RH |
+| `/rh/auditoria/` | Registros e auditoria (dados mascarados) | RH |
+| `/rh/auditoria/<tipo>/<id>/revelar/` | "Ver completo" de um registro (POST, JSON) | RH |
+| `/rh/termo/` | Termo de uso: versões, adesão e nova versão | RH |
 | `/rh/cursos/...` | Gestão de cursos, aulas e questões | RH |
 
 ## Stack
@@ -131,10 +144,11 @@ Exemplo de resposta de `/api/v1/indicadores/conformidade/`:
    ```
    pip install -r requirements.txt
    ```
-4. Copie `.env.example` para `.env` e preencha as variáveis da seção [Variáveis de ambiente](#variáveis-de-ambiente). Para rodar localmente bastam `SECRET_KEY`, `DATABASE_URL` e `DEBUG=True`; sem a chave do Brevo, os e-mails ficam registrados na auditoria em vez de enviados. Com `DEBUG=True`, o código de verificação e a senha provisória aparecem também no terminal do `runserver`, para entrar sem receber o e-mail (na auditoria eles ficam mascarados)
-5. Rode as migrações:
+4. Copie `.env.example` para `.env` e preencha as variáveis da seção [Variáveis de ambiente](#variáveis-de-ambiente). Para rodar localmente bastam `SECRET_KEY`, `DATABASE_URL` e `DEBUG=True` (e `TOTP_CHAVES` para testar o aplicativo autenticador); sem a chave do Brevo, os e-mails ficam registrados na auditoria em vez de enviados. Com `DEBUG=True`, o código de verificação e a senha provisória aparecem também no terminal do `runserver`, para entrar sem receber o e-mail (na auditoria eles ficam mascarados)
+5. Rode as migrações e crie a tabela do cache compartilhado (usada pelo rate limit e pelo throttle da API; sem ela, as rotas limitadas dão erro):
    ```
    python manage.py migrate
+   python manage.py createcachetable
    ```
 6. Popule o banco com dados de demonstração (opcional, recomendado):
    ```
@@ -168,35 +182,44 @@ Nenhum valor real vai para o repositório: localmente eles ficam no `.env` (fora
 | `CSRF_TRUSTED_ORIGINS` | Opcional | Opcional | Domínios extras aceitos em formulários | - |
 | `PROXIES_CONFIAVEIS` | `0` | `1` | Quantos proxies confiáveis ficam na frente da aplicação (IP de origem, RNF-14) | - |
 | `SITE_URL` | Opcional | Opcional | Endereço usado no link do e-mail de primeiro acesso; padrão `https://vigent.onrender.com` | - |
+| `TOTP_CHAVES` | Opcional | Obrigatória (web e Cron Job) | Chaves Fernet que cifram o segredo do aplicativo autenticador. Separadas por vírgula: a primeira cifra, todas decifram (rotação com `rotacionar_chaves_totp`). Vazia, a ativação pelo aplicativo fica indisponível e o login segue por e-mail. Nunca reutilize a `SECRET_KEY` | Gere no seu terminal: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | `MONITOR_ROTINAS_URL` | Vazia | Obrigatória no Cron Job | Aviso das rotinas diárias ao monitor externo; vazia, nenhum aviso é enviado | Healthchecks.io > check das rotinas > Ping URL (`https://hc-ping.com/...`) |
 
 `BREVO_SMTP_USER` e `BREVO_SMTP_PASSWORD` aparecem no `.env.example`, mas não são necessárias: o envio usa a API do Brevo, e não SMTP.
 
 ## Testes
 
-São 353 testes automatizados (Django `TestCase` e `SimpleTestCase`). Para rodar todos:
+São 585 testes automatizados (Django `TestCase` e `SimpleTestCase`). Para rodar todos:
 ```
 python manage.py test
 ```
 Separados, como no CI:
 ```
-python manage.py test --tag unitario          # 56 unitários: SimpleTestCase, sem banco
-python manage.py test --exclude-tag unitario  # 297 de integração: views, API e banco de teste
+python manage.py test --tag unitario          # 103 unitários: SimpleTestCase, sem banco
+python manage.py test --exclude-tag unitario  # 482 de integração: views, API e banco de teste
 ```
-
-**Integração contínua:** o GitHub Actions (`.github/workflows/ci.yml`) roda três checagens em paralelo, em ambiente limpo, a cada Pull Request para a `main` e a cada push na `main`: **Testes unitários**, **Testes de integração** e **Linter** (`ruff check .`, regras em `pyproject.toml`). Não usa nenhum segredo real: a `SECRET_KEY` é gerada na hora e descartada, e o envio de e-mail é simulado nos próprios testes.
-Com cobertura:
+Com cobertura (configuração em `pyproject.toml`, seção `[tool.coverage]`: testes e migrations ficam fora da medição e o relatório falha abaixo de 95%; hoje está em 96%):
 ```
 coverage run manage.py test
 coverage report
 ```
 
+**Integração contínua:** o GitHub Actions (`.github/workflows/ci.yml`) roda três checagens em paralelo, em ambiente limpo, a cada Pull Request para a `main` e a cada push na `main`:
+
+| Checagem | O que faz |
+|---|---|
+| **Testes unitários** | Só os `@tag("unitario")`, sem banco: rápido, falha primeiro |
+| **Testes de integração** | Sobe um PostgreSQL 17 descartável (o mesmo banco da produção), aponta a `DATABASE_URL` para ele e roda a suíte inteira com `coverage run`; em seguida `coverage report` reprova o job se a cobertura ficar abaixo de 95% |
+| **Linter** | `ruff check .`, regras em `pyproject.toml` |
+
+Não usa nenhum segredo real: `SECRET_KEY` e `TOTP_CHAVES` são geradas na hora e descartadas, o banco do CI só existe durante o job e o envio de e-mail é simulado nos próprios testes. O Render só publica depois que as três passam (ver [Implantação (Render)](#implantação-render)).
+
 | Arquivo | Testes | O que cobre |
 |---|---|---|
 | `core/tests.py` | 26 | Regras de negócio de `services.py` com banco (RN-02, RN-04 a RN-09, RN-13, RN-14, RN-29, RN-34) |
-| `core/test_services_unitarios.py` | 12 | Unitários sem banco: emissão de certificado, índice de conformidade (RN-38), faixas de vencimento (RN-39) |
+| `core/test_services_unitarios.py` | 13 | Unitários sem banco: emissão de certificado, índice de conformidade (RN-38), faixas de vencimento (RN-39) |
 | `core/test_api_indicadores.py` | 19 | API de indicadores: acesso, contrato JSON, reação histórica (RN-30), reciclagem atômica, número de consultas, tela do dashboard |
-| `core/test_seguranca_endpoints.py` | 29 | Autenticação, perfil, IDOR, CSRF, XSS, upload, redirecionamento aberto, cabeçalhos, parâmetros inválidos na URL. Toda rota nova precisa ser classificada aqui |
+| `core/test_seguranca_endpoints.py` | 41 | Autenticação, perfil, IDOR, CSRF, XSS, upload, redirecionamento aberto, cabeçalhos, parâmetros inválidos na URL. Toda rota nova precisa ser classificada aqui |
 | `core/test_monitor_rotinas.py` | 13 | Monitoramento das rotinas (RN-35): aviso ao Healthchecks.io (início, sucesso e falha), sem envio quando não configurado, monitor fora do ar sem derrubar a rotina, `rodar_rotinas` com falha numa rotina sem impedir a outra, alerta de rotina atrasada no painel do RH |
 | `core/test_cabecalhos_seguranca.py` | 17 | CSP e Permissions-Policy em telas, API, erro e redirecionamento; nenhum template com script inline ou `on...=`; HSTS de produção; Swagger sem CDN e sem script inline |
 | `core/test_seed_cursos.py` | 4 | Carga de cursos: mesmo conteúdo e departamentos do arquivo versionado, uma alternativa correta por questão, imagens regravadas (RN-41) e repetição sem duplicar |
@@ -218,10 +241,26 @@ coverage report
 | `treinamentos/test_integracao_gestao_cursos.py` | 24 | Gestão de cursos pelo RH: curso, aula, slides um por vez e questões |
 | `treinamentos/test_upload_seguro.py` | 14 | Upload de imagens e texto dos slides (RN-41): formatos, limites, arquivo poliglota, EXIF, nome aleatório, sanitização |
 | `avaliacoes/test_integracao.py` | 10 | Avaliação de reação e prova |
-| `certificacao/tests.py` | 3 | Situação do certificado |
+| `certificacao/tests.py` | 4 | Situação do certificado |
 | `certificacao/test_integracao.py` | 4 | Meus certificados e acesso ao certificado |
-| `certificacao/test_rotina_vencimentos.py` | 4 | Rotina de notificação de vencimento (RN-11, RN-12) |
+| `certificacao/test_rotina_vencimentos.py` | 8 | Rotina de notificação de vencimento (RN-11, RN-12) |
 
+| `core/test_paginas_erro.py` | 3 | Páginas de erro próprias (403, 404 e 500) com o layout do Vigent, sem detalhes técnicos |
+| `core/test_dashboard_js.py` | 1 | Dashboard resiliente: a falha de um indicador não derruba os demais |
+| `contas/test_limites.py` | 5 | Rate limit: cache compartilhado no banco, resposta 429 na API e throttle do DRF padronizado |
+| `contas/test_login_enumeracao.py` | 3 | Login de conta desativada sem enumeração de contas (RN-16) |
+| `contas/test_teto_codigos.py` | 8 | Teto de e-mails de código por usuário (5 por hora e 10 por 24 horas), protegendo a cota do Brevo |
+| `contas/test_validacao_email.py` | 3 | Validação do e-mail no cadastro e na edição (RN-17, RN-42) |
+| `contas/test_seed_colaboradores.py` | 3 | Carga de colaboradores: trava de produção e senhas das contas criadas |
+| `contas/test_senha_provisoria_expirada.py` | 23 | Validade de 24 horas da senha provisória e reenvio pelo colaborador e pelo RH (RN-26) |
+| `contas/test_autenticador_totp.py` | 45 | Aplicativo autenticador (TOTP): ativação com QR Code, login, bloqueio por tentativas, reset pelo RH, segredo cifrado e rotação de chaves |
+| `contas/test_matricula_original.py` | 20 | Matrícula informada pelo RH: formato, unicidade, imutabilidade e correção antes do primeiro acesso |
+| `contas/test_troca_email.py` | 28 | Troca de e-mail com confirmação no endereço novo, cancelamento pelo RH e correção antes do primeiro acesso |
+| `contas/test_politica_nova_versao.py` | 5 | Texto da nova política de privacidade em `docs/`: renderiza na formatação da tela, cobre os temas da V2 e não fixa número de versão |
+| `auditoria/test_lgpd.py` | 34 | LGPD: máscaras de nome, e-mail e IP, trilha pseudonimizada no desligamento, tela de auditoria sem vazamento no HTML, "Ver completo" (só RH, registrado, sem revelar desligado), exportação dos dados do titular e migração dos desligados antigos |
+| `auditoria/tests.py` | 1 | Erro longo do envio de e-mail gravado inteiro até 500 caracteres (antes dava erro no PostgreSQL) |
+| `treinamentos/test_midia_protegida.py` | 30 | Imagens protegidas: anônimo, IDOR entre departamentos, rascunho, aula não liberada, cabeçalhos, tipo pelo conteúdo, rate limit, templates sem URL do arquivo, storage privado e comando de migração |
+| `certificacao/test_rotina_vencimentos_integracao.py` | 2 | Rotina de vencimentos com o banco real: idempotência dos avisos (RN-11) |
 Os testes comentados com "Corrigido:" em `test_seguranca_endpoints.py` nasceram documentando uma vulnerabilidade conhecida e passaram a valer quando a correção entrou. Hoje não há vulnerabilidade conhecida em aberto.
 
 ## Contas de demonstração
@@ -279,12 +318,29 @@ Infraestrutura usada:
 - **Arquivos estáticos:** WhiteNoise, servidos pelo próprio Gunicorn
 - **HTTPS:** `HTTPS=True` liga o redirecionamento para HTTPS, os cookies seguros e o HSTS
 
-Variáveis informadas no painel do Render (nunca vão para o Git): `DATABASE_URL`, `CLOUDINARY_URL`, `BREVO_API_KEY` e `DEFAULT_FROM_EMAIL` (remetente verificado no Brevo, só o endereço). A `SECRET_KEY` é gerada pelo próprio Render.
+Variáveis informadas no painel do Render (nunca vão para o Git): `DATABASE_URL`, `CLOUDINARY_URL`, `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL` (remetente verificado no Brevo, só o endereço) e `TOTP_CHAVES` (gerada à mão, nos dois serviços). A `SECRET_KEY` é gerada pelo próprio Render.
+
+O `startCommand` do serviço web roda `migrate` e `createcachetable` a cada início: aplicam só o que faltar e criam a tabela do cache compartilhado (rate limit e throttle da API) se ela ainda não existir.
+
+**Deploy só com CI verde:** o Render publica a `main` apenas depois que as três checagens do GitHub Actions passam (unitários, integração com cobertura e linter). Se alguma falhar, nada é publicado e o site continua na versão anterior. A configuração tem duas partes:
+
+1. **Render:** `autoDeployTrigger: checksPass` nos dois serviços do `render.yaml`. Como o Render só aplica o Blueprint quando ele é sincronizado, confira também no painel: em cada serviço (`vigent` e `vigent-rotinas`), Settings > Build & Deploy > Auto-Deploy > **After CI Checks Pass**. Commit sem nenhuma checagem também não é publicado.
+2. **GitHub:** Settings > Branches (ou Rules > Rulesets) > regra para a `main` com "Require status checks to pass before merging", marcando **Testes unitários**, **Testes de integração** e **Linter**, e "Require a pull request before merging". Assim nenhum código chega à `main` sem passar pelo CI.
+
+**Imagens privadas no Cloudinary:** as imagens novas já são enviadas como `authenticated`. As enviadas antes da Fase 9 são migradas uma única vez, manualmente, depois do deploy (o Shell do Render é pago, então rode de uma máquina com as variáveis de produção só naquela janela do terminal: `DATABASE_URL`, `CLOUDINARY_URL` e `SECRET_KEY`):
+
+```
+python manage.py tornar_midia_privada              # simulação: só lista
+python manage.py tornar_midia_privada --confirmar  # migra e registra na auditoria
+```
+
+**Nova versão da política de privacidade:** o texto pronto fica em `docs/politica_privacidade/` (`texto.txt` e `resumo_alteracoes.txt`). Ele não é publicado automaticamente, porque a nova versão exige o aceite de todos: o RH cola o texto e o resumo na aba "Termo de uso" > "Nova versão", pré-visualiza e publica.
 
 Primeira carga, rodada uma vez a partir de uma máquina com a `DATABASE_URL` e a `CLOUDINARY_URL` de produção no ambiente:
 
 ```
 python manage.py migrate
+python manage.py createcachetable
 python manage.py carregar_dados_demonstracao --permitir-producao
 python manage.py createsuperuser
 ```

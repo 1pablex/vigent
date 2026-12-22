@@ -18,3 +18,22 @@ select = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["auditoria", "avaliacoes", "certificacao", "config", "contas", "core", "treinamentos"]
+
+# Cobertura dos testes (coverage). O CI roda `coverage run manage.py test` e `coverage report`,
+# e reprova o PR com cobertura abaixo de fail_under.
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "*/migrations/*",
+    "*/test_*.py",
+    "*/tests.py",
+    "venv/*",
+    "manage.py",
+    "config/asgi.py",
+    "config/wsgi.py",
+]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true

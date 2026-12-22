@@ -1,6 +1,7 @@
 # Integração contínua do Vigent: a cada Pull Request para a main e a cada push na main
 # (inclusive o merge de um PR), três checagens independentes rodam em paralelo, em
-# ambiente limpo. Não há deploy (CD) aqui.
+# ambiente limpo. Não há deploy aqui: o Render só publica a main depois que as três
+# passam (autoDeployTrigger: checksPass no render.yaml).
 name: CI
 
 on:
@@ -21,9 +22,10 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.11"
-  # Sem .env no runner: sem DATABASE_URL os testes usam SQLite de teste e o
-  # envio de e-mail fica mockado nos próprios testes. Nenhum segredo real é usado:
-  # SECRET_KEY e TOTP_CHAVES são geradas na hora, descartáveis.
+  # Sem .env no runner. Os unitários não usam banco; os de integração usam um PostgreSQL
+  # descartável, o mesmo banco da produção (Supabase). O envio de e-mail fica mockado nos
+  # próprios testes. Nenhum segredo real é usado: SECRET_KEY e TOTP_CHAVES são geradas na
+  # hora, descartáveis.
   DEBUG: "False"
 
 jobs:
@@ -59,7 +61,25 @@ jobs:
   integracao:
     name: Testes de integração
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    # PostgreSQL descartável, só deste job: some quando ele termina. A senha é fixa porque
+    # o banco não guarda nada real e só é acessível de dentro do runner.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vigent
+          POSTGRES_PASSWORD: vigent
+          POSTGRES_DB: vigent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vigent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://vigent:vigent@localhost:5432/vigent
     steps:
       - name: Baixar o código
         uses: actions/checkout@v7
@@ -80,10 +100,16 @@ jobs:
       - name: Gerar uma chave TOTP descartável
         run: echo "TOTP_CHAVES=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
 
-      # Tudo o que não é unitário: views, API e regras com banco. O Django cria um
-      # banco de teste isolado, aplica as migrações e o descarta no fim.
-      - name: Rodar os testes de integração
-        run: python manage.py test --exclude-tag unitario --failfast
+      # A suíte inteira no PostgreSQL (unitários inclusive, para a cobertura somar tudo).
+      # O Django cria um banco de teste isolado, aplica as migrações, cria a tabela do
+      # cache e descarta tudo no fim.
+      - name: Rodar os testes de integração com cobertura
+        run: coverage run manage.py test --failfast
+
+      # Regras em pyproject.toml ([tool.coverage]): testes e migrations ficam fora da
+      # medição e o job falha com cobertura abaixo de 95%.
+      - name: Conferir a cobertura
+        run: coverage report
 
   linter:
     name: Linter
