@@ -16,6 +16,8 @@ app_name = "core"
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("rh/colaboradores/", views_contas.rh_colaboradores, name="rh_colaboradores"),
+    path("rh/colaboradores/<int:usuario_id>/revelar/", views_contas.rh_revelar_colaborador,
+         name="rh_colaborador_revelar"),
     path("rh/colaboradores/<int:usuario_id>/remover/", views_contas.rh_remover_colaborador, name="rh_remover"),
     path("rh/colaboradores/<int:usuario_id>/reenviar-senha/", views_contas.rh_reenviar_senha_provisoria,
          name="rh_reenviar_senha"),

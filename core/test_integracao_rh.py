@@ -59,8 +59,8 @@ class PainelRhIntegracaoTest(TestCase):
         # Assert
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(list(resposta.context["colaboradores"]), [self.colaborador])
-        self.assertContains(resposta, "Maria Souza")
-        self.assertNotContains(resposta, "João Lima")
+        self.assertContains(resposta, "Maria S.")   # nome mascarado na lista (LGPD)
+        self.assertNotContains(resposta, "João L.")
 
     def criar_colaboradores(self, quantidade, departamento=None):
         for i in range(quantidade):

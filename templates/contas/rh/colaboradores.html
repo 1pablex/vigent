@@ -31,8 +31,8 @@
       {% for c in colaboradores %}
       <tr>
         <td class="mono">{{ c.matricula }}</td>
-        <td>{% if c.is_active %}<a class="link-nome" href="{% url 'contas:editar' c.pk %}" title="Editar cadastro">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</td>
-        <td class="mono">{{ c.email }}</td>
+        <td>{% if c.is_active %}<a class="link-nome" href="{% url 'contas:editar' c.pk %}" title="Editar cadastro" data-campo="nome">{{ c.nome_mascarado }}</a>{% else %}<span data-campo="nome">{{ c.nome_mascarado }}</span>{% endif %}</td>
+        <td class="mono" data-campo="email">{{ c.email_mascarado }}</td>
         <td>{{ c.cargo }}</td>
         <td>{{ c.departamento.nome|default:"-" }}</td>
         <td>
@@ -44,11 +44,15 @@
           {% elif c.is_active %}<span class="badge badge-ok">Ativa</span>
           {% elif c.pseudonimizado %}<span class="badge badge-idle">Pseudonimizado</span>
           {% else %}<span class="badge badge-expired">Desligado</span>{% endif %}
-          {% if c.troca_email and not c.troca_email.expirada %}<span class="badge badge-warn" title="Novo e-mail: {{ c.troca_email.novo_email }}">E-mail pendente de confirmação</span>{% endif %}
+          {% if c.troca_email and not c.troca_email.expirada %}<span class="badge badge-warn">E-mail pendente de confirmação</span> <span class="sub mono" data-campo="email_pendente"></span>{% endif %}
         </td>
         <td>
           {% if c.is_active %}
             <div class="acoes" style="justify-content:flex-start">
+              <form method="post" action="{% url 'core:rh_colaborador_revelar' c.pk %}" data-revelar>
+                {% csrf_token %}
+                <button type="submit" class="btn btn-ghost btn-sm">Ver completo</button>
+              </form>
               <a class="btn btn-ghost btn-sm" href="{% url 'contas:editar' c.pk %}">Editar</a>
               {% if c.senha_provisoria_expirada %}
               <form method="post" action="{% url 'core:rh_reenviar_senha' c.pk %}">
@@ -58,7 +62,7 @@
               {% endif %}
               {% if c.pk != request.user.pk %}
               <form method="post" action="{% url 'core:rh_remover' c.pk %}"
-                    data-confirmar="Remover a matrícula {{ c.matricula }}? A conta será desligada e o nome e o e-mail serão substituídos por colab{{ c.matricula }}. Essa ação não pode ser desfeita.">
+                    data-confirmar="Remover a matrícula {{ c.matricula }}? A conta será desligada e a matrícula, o nome e o e-mail serão substituídos por um código DESL-. Essa ação não pode ser desfeita.">
                 {% csrf_token %}
                 <button class="btn btn-danger btn-sm">Remover</button>
               </form>

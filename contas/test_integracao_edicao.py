@@ -183,7 +183,7 @@ class ValidacaoDaEdicaoTest(CenarioEdicao):
     def test_nome_com_html_e_exibido_como_texto(self):
         self.client.post(self.url(), self.dados(nome="<b>Carlos</b> Pereira"))
         resposta = self.client.get(reverse("core:rh_colaboradores"))
-        self.assertContains(resposta, "&lt;b&gt;Carlos&lt;/b&gt; Pereira")
+        self.assertContains(resposta, "&lt;b&gt;Carlos&lt;/b&gt; P.")   # nome mascarado na lista
         self.assertNotContains(resposta, "<b>Carlos</b>")
 
 

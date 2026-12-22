@@ -71,6 +71,18 @@ def mascarar_nome(nome):
     return " ".join(p[:2] + "*" * (len(p) - 2) for p in (nome or "").split())
 
 
+PARTICULAS_DO_NOME = {"da", "das", "de", "do", "dos", "e"}
+
+
+def abreviar_nome(nome):
+    """"Lucas Andrade" vira "Lucas A.": o primeiro nome fica inteiro e os demais viram a
+    inicial ("Ana da Silva Souza" vira "Ana S. S."; as partículas "da", "de"... saem).
+    Usado na lista de colaboradores do RH, que precisa reconhecer a pessoa de relance."""
+    primeiro, *demais = (nome or "").split() or [""]
+    iniciais = [p[0].upper() + "." for p in demais if p.lower() not in PARTICULAS_DO_NOME]
+    return " ".join([primeiro, *iniciais])
+
+
 def mascarar_email(email):
     """"lucas.andrade@nortex.com.br" vira "lu***@no****.com.br"."""
     local, _, dominio = (email or "").partition("@")
