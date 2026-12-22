@@ -35,7 +35,8 @@ class EmailEnviado(models.Model):
     assunto = models.CharField(max_length=200)
     corpo = models.TextField(blank=True)
     entregue = models.BooleanField(default=True)
-    erro = models.CharField(max_length=200, blank=True)
+    # 500: o envio corta a mensagem de erro do Brevo nesse tamanho (core/correio.py)
+    erro = models.CharField(max_length=500, blank=True)
 
     class Meta:
         ordering = ["-data_hora"]

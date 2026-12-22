@@ -7,6 +7,8 @@ services:
     plan: free
     region: virginia
     branch: main
+    # Só publica a main depois que as checagens do GitHub Actions passam (CI verde).
+    autoDeployTrigger: checksPass
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     # As migrações rodam a cada início: aplicam só o que faltar no banco. O createcachetable
     # cria a tabela do cache compartilhado (rate limit e throttle da API) se ainda não existir.
@@ -44,6 +46,8 @@ services:
     plan: starter
     region: virginia
     branch: main
+    # Só publica a main depois que as checagens do GitHub Actions passam (CI verde).
+    autoDeployTrigger: checksPass
     schedule: "0 9 * * *"
     buildCommand: pip install -r requirements.txt
     startCommand: python manage.py rodar_rotinas
