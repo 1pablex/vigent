@@ -13,7 +13,7 @@ from django.contrib.auth.decorators import login_not_required, login_required
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,7 +21,7 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.safestring import mark_safe
 
 from auditoria.models import LogSistema
-from auditoria.services import registrar, registrar_acesso
+from auditoria.services import abreviar_nome, mascarar_email, registrar, registrar_acesso
 from contas.autenticador import (
     chave_legivel,
     endereco_de_configuracao,
@@ -695,6 +695,10 @@ def rh_colaboradores(request):
         colaboradores = colaboradores.filter(departamento_id=departamento_id)
 
     pagina = Paginator(colaboradores, COLABORADORES_POR_PAGINA).get_page(request.GET.get("pagina"))
+    # LGPD: a lista mostra nome e e-mail mascarados; o completo só pelo "Ver completo"
+    for colaborador in pagina:
+        colaborador.nome_mascarado = abreviar_nome(colaborador.nome)
+        colaborador.email_mascarado = mascarar_email(colaborador.email)
 
     return render(request, "contas/rh/colaboradores.html", {
         "secao": "colaboradores",
@@ -706,6 +710,30 @@ def rh_colaboradores(request):
         "total_ativos": Usuario.objects.filter(is_active=True).count(),
         "total_desligados": Usuario.objects.filter(is_active=False).count(),
     })
+
+
+@rh_obrigatorio
+@limitar("revelar_colaborador")
+def rh_revelar_colaborador(request, usuario_id):
+    """Devolve, em JSON, o nome e o e-mail completos de um colaborador da lista do RH.
+
+    De um desligado sai só o pseudônimo que está no cadastro; o cofre de reidentificação
+    nunca é lido aqui. Cada revelação fica registrada na auditoria.
+    """
+    if request.method != "POST":
+        return redirect("core:rh_colaboradores")
+    colaborador = get_object_or_404(Usuario.objects.select_related("troca_email__codigo"),
+                                    pk=usuario_id)
+    registrar(LogSistema.Nivel.INFO, "Dados revelados na lista de colaboradores",
+              f"Revelado o cadastro da matrícula {colaborador.matricula}", request.user,
+              ip_do_cliente(request))
+    campos = {"nome": colaborador.nome, "email": colaborador.email}
+    troca = getattr(colaborador, "troca_email", None)
+    if troca and not troca.expirada:
+        campos["email_pendente"] = f"Novo e-mail: {troca.novo_email}"
+    resposta = JsonResponse({"campos": campos})
+    resposta["Cache-Control"] = "no-store"
+    return resposta
 
 
 @rh_obrigatorio

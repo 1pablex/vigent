@@ -41,7 +41,7 @@ PUBLICAS = {
 PROTEGIDAS = {
     "core:inicio": 0, "core:rh_colaboradores": 0, "core:rh_remover": 1, "core:rh_reenviar_senha": 1,
     "core:rh_auditoria": 0, "core:rh_conformidade": 0, "core:rh_reciclagem": 2,
-    "core:rh_dashboard": 0, "core:rh_auditoria_revelar": 2,
+    "core:rh_dashboard": 0, "core:rh_auditoria_revelar": 2, "core:rh_colaborador_revelar": 1,
     "contas:definir_senha": 0, "contas:cadastrar": 0, "contas:aceitar_termo": 0,
     "contas:meus_dados": 0, "contas:editar": 1, "contas:corrigir_matricula": 1,
     "contas:totp_ativar": 0, "contas:totp_desativar": 0, "contas:resetar_autenticador": 1,
@@ -60,7 +60,7 @@ PROTEGIDAS = {
 
 SOMENTE_RH = [
     "core:rh_colaboradores", "core:rh_remover", "core:rh_reenviar_senha", "core:rh_auditoria",
-    "core:rh_conformidade", "core:rh_auditoria_revelar",
+    "core:rh_conformidade", "core:rh_auditoria_revelar", "core:rh_colaborador_revelar",
     "core:rh_reciclagem", "core:rh_dashboard", "contas:cadastrar", "contas:editar",
     "contas:corrigir_matricula", "contas:resetar_autenticador", "contas:cancelar_troca_email",
     "cursos_rh:lista", "cursos_rh:novo", "cursos_rh:editar", "cursos_rh:aula_nova",
@@ -151,6 +151,7 @@ class CenarioSeguranca(TestCase):
             "core:rh_reenviar_senha": [self.outro.id], "contas:corrigir_matricula": [self.outro.id],
             "contas:resetar_autenticador": [self.outro.id], "contas:cancelar_troca_email": [self.outro.id],
             "core:rh_auditoria_revelar": ["log", self.log_do_outro.id],
+            "core:rh_colaborador_revelar": [self.outro.id],
             "core:rh_reciclagem": [self.outro.id, self.curso.id],
             "treinamentos:abrir": [self.curso.id], "treinamentos:curso": [self.curso.id],
             "treinamentos:capa": [self.curso.id], "treinamentos:slide_imagem": [self.slide.id],
@@ -345,7 +346,7 @@ class AcoesDestrutivasSoViaPostTest(CenarioSeguranca):
         for rota in ("core:rh_remover", "core:rh_reenviar_senha", "contas:corrigir_matricula",
                      "core:rh_reciclagem", "contas:totp_desativar", "contas:resetar_autenticador",
                      "contas:cancelar_troca_email", "core:rh_auditoria_revelar",
-                     "cursos_rh:aula_excluir", "cursos_rh:slide_excluir",
+                     "core:rh_colaborador_revelar", "cursos_rh:aula_excluir", "cursos_rh:slide_excluir",
                      "cursos_rh:questao_excluir"):
             with self.subTest(rota=rota):
                 self.assertEqual(self.client.get(self.url(rota)).status_code, 302)
@@ -366,7 +367,8 @@ class ProtecaoCsrfTest(CenarioSeguranca):
                      "core:rh_reenviar_senha", "contas:corrigir_matricula", "core:rh_conformidade",
                      "contas:totp_ativar", "contas:totp_desativar", "contas:resetar_autenticador",
                      "contas:confirmar_email", "contas:cancelar_troca_email",
-                     "core:rh_auditoria_revelar", "contas:exportar_dados",
+                     "core:rh_auditoria_revelar", "core:rh_colaborador_revelar",
+                     "contas:exportar_dados",
                      "cursos_rh:novo", "cursos_rh:editar",
                      "cursos_rh:aula_excluir", "cursos_rh:slide_novo",
                      "cursos_rh:slide_excluir", "cursos_rh:questao_excluir"):

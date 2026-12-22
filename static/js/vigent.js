@@ -5,7 +5,7 @@
 //   data-envio-automatico   <select> que envia o formulário ao trocar a opção (filtros)
 //   data-confirmar="texto"  <form> ou botão que pede confirmação antes de enviar
 //   data-imprimir           botão que abre a impressão da página (certificado)
-//   data-revelar            <form> do "Ver completo" da auditoria: busca o registro inteiro
+//   data-revelar            <form> do "Ver completo" (auditoria e colaboradores): busca o registro inteiro
 //                           (POST com CSRF) e troca o texto mascarado da linha pelo completo
 (function () {
   "use strict";

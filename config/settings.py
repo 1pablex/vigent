@@ -252,8 +252,10 @@ VIGENT = {
         "totp_ativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "totp_desativar": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
         "confirmar_email": {"por_ip": 20, "por_identificador": 10, "janela_min": 15},
-        # "Ver completo" da auditoria e exportação dos dados do titular (LGPD)
+        # "Ver completo" da auditoria e da lista de colaboradores e exportação dos dados
+        # do titular (LGPD)
         "revelar_auditoria": {"por_ip": 60, "por_identificador": 30, "janela_min": 10},
+        "revelar_colaborador": {"por_ip": 60, "por_identificador": 30, "janela_min": 10},
         "exportar_dados": {"por_ip": 10, "por_identificador": 5, "janela_min": 60},
         # imagens dos cursos (GET): folgado porque a lista carrega várias capas de uma vez
         # e o navegador guarda cada imagem por 1 hora
